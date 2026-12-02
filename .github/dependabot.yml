@@ -74,6 +74,21 @@ updates:
       # require('mkdirp')(...).
       - dependency-name: "mkdirp"
         update-types: ["version-update:semver-major"]
+      # ESM-only majors (2026-12): the packages compile to CommonJS with
+      # moduleResolution "Node". mime 4 drops the CJS build (TS2339 on
+      # mime.getType); cookie 2 is ESM-only + Node 22 (TS2307); @babel/core 8
+      # is ESM-only (babel-loader/webpack config require() it); mocha 12 is
+      # ESM-only (dev-packages/cli test runner). Migrate deliberately.
+      - dependency-name: "mime"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/mime"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "cookie"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@babel/core"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "mocha"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-dependencies:
         patterns:
