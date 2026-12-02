@@ -274,7 +274,7 @@ export class CooklangPluginApiContribution implements CommandContribution, Front
             return { path, scale };
         });
         const normalised = items.map(item => ({ path: this.workspacePath(item.path), scale: item.scale }));
-        return this.generator.computeResult(normalised, freeHand);
+        return this.generator.computeResult(normalised, freeHand, { sources: true });
     }
 
     protected async resolveRecipeReferences(args: unknown): Promise<ResolvedRecipeReference[]> {

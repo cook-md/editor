@@ -70,6 +70,21 @@ describe('ShoppingListGenerator', () => {
         }]);
     });
 
+    it('labels each recipe with its path when asked for sources', async () => {
+        const fakes = new Fakes();
+        fakes.recipes.set('Dinner/Soup.cook', 'soup');
+        fakes.recipes.set('Bread.cook', 'bread');
+        await fakes.create().computeResult(
+            [{ path: 'Missing.cook', scale: 1 }, { path: 'Dinner/Soup.cook', scale: 2 }, { path: 'Bread.cook', scale: 1 }],
+            [],
+            { sources: true },
+        );
+        expect(fakes.generateCalls[0].recipes).to.deep.equal([
+            { content: 'soup', scale: 2, source: 'Dinner/Soup.cook' },
+            { content: 'bread', scale: 1, source: 'Bread.cook' },
+        ]);
+    });
+
     it('skips recipes it cannot find', async () => {
         const fakes = new Fakes();
         fakes.recipes.set('Soup.cook', 'soup');

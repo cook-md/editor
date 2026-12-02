@@ -320,6 +320,18 @@ describe('GenerateShoppingListTool', () => {
         expect(gen.computeCalls).to.deep.equal([]);
     });
 
+    it('addToList leaves out the per-item recipe sources the plugin keeps for its view', async () => {
+        const { tool, fs, commands } = createTool();
+        fs.files.set('file:///ws/Pie.cook', 'pie');
+        commands.live = {
+            categories: [{ name: 'dairy', items: [{ name: 'milk', quantities: '1 l', sources: ['Pie.cook'] }] }],
+            other: { name: 'other', items: [{ name: 'flour', quantities: '500 g', sources: ['Pie.cook', 'Bread.cook'] }] },
+            pantryItems: [],
+        };
+        const result = await invoke(tool, { recipes: [{ path: 'Pie.cook' }], addToList: true });
+        expect(result).to.deep.equal({ ...LIVE_RESULT, added: true, recipes: [{ path: 'Pie.cook', scale: 1 }] });
+    });
+
     it('addToList with a menu hands the menu path to the plugin', async () => {
         const { tool, gen, fs, resolver, commands } = createTool();
         fs.files.set('file:///ws/Plans/Week.menu', 'menu');

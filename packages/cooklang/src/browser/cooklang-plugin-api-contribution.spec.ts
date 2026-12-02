@@ -36,6 +36,7 @@ class Fixture {
     root: URI | undefined = new URI('file:///ws');
     computeCalls: unknown[] = [];
     computeFreeHand: unknown[] = [];
+    computeOptions: unknown[] = [];
     recipes = new Map<string, string>();
     resolveCalls: Array<{ content: string; baseDir: string }> = [];
     handlers = new Map<string, Handler>();
@@ -75,9 +76,10 @@ class Fixture {
         /* eslint-disable @typescript-eslint/no-explicit-any */
         (contribution as any).generator = {
             getWorkspaceRootUri: rootOf,
-            computeResult: async (items: unknown, freeHand: unknown) => {
+            computeResult: async (items: unknown, freeHand: unknown, options: unknown) => {
                 this.computeCalls.push(items);
                 this.computeFreeHand.push(freeHand);
+                this.computeOptions.push(options);
                 return { categories: [], other: { name: 'other', items: [] }, pantryItems: [] };
             },
         };
@@ -194,6 +196,13 @@ describe('CooklangPluginApiContribution', () => {
             recipes: [{ path: 'file:///ws/Dinner/Soup.cook', scale: 2 }, { path: 'Bread' }],
         });
         expect(fixture.computeCalls).to.deep.equal([[{ path: 'Dinner/Soup.cook', scale: 2 }, { path: 'Bread', scale: 1 }]]);
+    });
+
+    it('asks for the recipes behind each item, so plugins can show them', async () => {
+        const fixture = new Fixture();
+        fixture.create();
+        await fixture.run(CooklangPluginApi.Commands.GENERATE_SHOPPING_LIST, { recipes: [{ path: 'Bread' }] });
+        expect(fixture.computeOptions).to.deep.equal([{ sources: true }]);
     });
 
     it('rejects bad generate arguments, paths outside the workspace and a missing workspace', async () => {

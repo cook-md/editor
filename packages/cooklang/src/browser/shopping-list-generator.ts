@@ -45,19 +45,21 @@ export class ShoppingListGenerator {
 
     /**
      * Missing recipes are skipped with a warning. `freeHand` lines are merged
-     * in unscaled, like CookCLI's extra items. Throws when no workspace is
-     * open or the native call fails.
+     * in unscaled, like CookCLI's extra items. With `sources`, each item lists
+     * the paths of the recipes it comes from. Throws when no workspace is open
+     * or the native call fails.
      */
     async computeResult(
         items: ReadonlyArray<{ path: string; scale: number }>,
         freeHand: ReadonlyArray<{ name: string; quantity?: string }> = [],
+        options: { sources?: boolean } = {},
     ): Promise<ShoppingListResult> {
         const root = this.getWorkspaceRootUri();
         if (!root) {
             throw new Error('No workspace is open.');
         }
         const baseDir = root.path.fsPath();
-        const recipeInputs: Array<{ content: string; scale: number }> = [];
+        const recipeInputs: Array<{ content: string; scale: number; source?: string }> = [];
         for (const { path, scale } of items) {
             try {
                 // cooklang-find auto-resolves `.cook`/`.menu` for extension-less menu references.
@@ -66,7 +68,7 @@ export class ShoppingListGenerator {
                     console.warn(`[shopping-list] Recipe not found: ${path}`);
                     continue;
                 }
-                recipeInputs.push({ content, scale });
+                recipeInputs.push(options.sources ? { content, scale, source: path } : { content, scale });
             } catch (e) {
                 console.warn(`[shopping-list] Failed to read recipe ${path}:`, e);
             }
