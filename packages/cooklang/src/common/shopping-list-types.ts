@@ -94,6 +94,12 @@ export interface ShoppingListItem {
     name: string;
     /** Pre-formatted quantity string, e.g. "500 g, 2 cups" */
     quantities: string;
+    /**
+     * Workspace-relative paths of the recipes this item comes from, in list
+     * order. Only when asked for (`computeResult` `{ sources: true }`, which the
+     * plugin API uses); absent for items made of free-hand lines alone.
+     */
+    sources?: string[];
 }
 
 // ── Wire types — mirror serde default (externally-tagged) JSON from NAPI ─────

@@ -259,6 +259,10 @@ fn recipe_title(metadata: &cooklang::Metadata) -> Option<String> {
 pub struct RecipeInput {
     pub content: String,
     pub scale: f64,
+    /// What to call this recipe in each item's `sources`, usually its path.
+    /// Unlabelled recipes are aggregated but named nowhere.
+    #[serde(default)]
+    pub source: Option<String>,
 }
 
 /// A single ingredient line in a shopping list category.
@@ -266,6 +270,10 @@ pub struct RecipeInput {
 pub struct ShoppingListItem {
     pub name: String,
     pub quantities: String,
+    /// Labels of the recipes this item comes from, in input order. Free-hand
+    /// lines add none; left out of the JSON when empty.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<String>,
 }
 
 /// A named category (aisle) containing shopping list items.
@@ -288,14 +296,19 @@ pub struct ShoppingListResult {
     pub pantry_items: Vec<String>,
 }
 
+/// Recipe labels by lower-cased list name.
+type SourcesByName = std::collections::HashMap<String, Vec<String>>;
+
 /// Convert an `IngredientList` into a `ShoppingListCategory` with the given name.
 fn ingredient_list_to_category(
     name: String,
     list: cooklang::ingredient_list::IngredientList,
+    sources: &SourcesByName,
 ) -> ShoppingListCategory {
     let items = list
         .into_iter()
         .map(|(ingredient_name, quantity)| ShoppingListItem {
+            sources: sources.get(&ingredient_name.to_lowercase()).cloned().unwrap_or_default(),
             name: ingredient_name,
             quantities: quantity.to_string(),
         })
@@ -406,6 +419,8 @@ fn build_shopping_list(
 
     // Parse each recipe, scale it, and accumulate into the ingredient list.
     let mut ingredient_list = cooklang::ingredient_list::IngredientList::new();
+    // (lower-cased ingredient name, recipe label), in input order.
+    let mut labelled_names: Vec<(String, &str)> = Vec::new();
     for input in recipe_inputs {
         let mut recipe = match parser.parse(&input.content).into_output() {
             Some(r) => r,
@@ -413,6 +428,11 @@ fn build_shopping_list(
         };
         if (input.scale - 1.0).abs() > f64::EPSILON {
             recipe.scale(input.scale, converter);
+        }
+        if let Some(source) = input.source.as_deref() {
+            // `from_recipe` lists exactly the names `add_recipe` adds below.
+            let own = cooklang::ingredient_list::IngredientList::from_recipe(&recipe, converter, false);
+            labelled_names.extend(own.iter().map(|(name, _)| (name.to_lowercase(), source)));
         }
         ingredient_list.add_recipe(&recipe, converter, false);
     }
@@ -429,6 +449,21 @@ fn build_shopping_list(
     // Normalise ingredient names to common names when aisle config is available.
     if let Some(ref a) = aisle {
         ingredient_list = ingredient_list.use_common_names(a, converter);
+    }
+
+    // Case merging keeps the lower-cased name; `use_common_names` looks names
+    // up lower-cased too, so each recipe name lands on the same list entry.
+    let common_names = aisle.as_ref().map(|a| a.ingredients_info()).unwrap_or_default();
+    let mut sources = SourcesByName::new();
+    for (name, source) in labelled_names {
+        let listed = common_names
+            .get(&name)
+            .map(|info| info.common_name.to_lowercase())
+            .unwrap_or(name);
+        let labels = sources.entry(listed).or_default();
+        if !labels.iter().any(|label| label == source) {
+            labels.push(source.to_string());
+        }
     }
 
     // Parse optional pantry configuration and collect the names of subtracted items.
@@ -452,9 +487,9 @@ fn build_shopping_list(
         let categories: Vec<ShoppingListCategory> = categorized
             .categories
             .into_iter()
-            .map(|(name, list)| ingredient_list_to_category(name, list))
+            .map(|(name, list)| ingredient_list_to_category(name, list, &sources))
             .collect();
-        let other = ingredient_list_to_category("other".to_string(), categorized.other);
+        let other = ingredient_list_to_category("other".to_string(), categorized.other, &sources);
         ShoppingListResult {
             categories,
             other,
@@ -462,7 +497,7 @@ fn build_shopping_list(
         }
     } else {
         // No aisle config – put everything in "other".
-        let other = ingredient_list_to_category("other".to_string(), ingredient_list);
+        let other = ingredient_list_to_category("other".to_string(), ingredient_list, &sources);
         ShoppingListResult {
             categories: Vec::new(),
             other,
@@ -483,9 +518,105 @@ mod generate_shopping_list_tests {
         result.other.items.iter().map(|i| (i.name.clone(), i.quantities.clone())).collect()
     }
 
+    fn labelled(content: &str, scale: f64, source: &str) -> RecipeInput {
+        RecipeInput { content: content.to_string(), scale, source: Some(source.to_string()) }
+    }
+
+    /// `name` → `sources` for every listed item, aisles included.
+    fn sources(result: &ShoppingListResult) -> Vec<(String, Vec<String>)> {
+        let mut rows: Vec<(String, Vec<String>)> = result
+            .categories
+            .iter()
+            .chain(std::iter::once(&result.other))
+            .flat_map(|category| category.items.iter())
+            .map(|item| (item.name.clone(), item.sources.clone()))
+            .collect();
+        rows.sort();
+        rows
+    }
+
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| value.to_string()).collect()
+    }
+
+    #[test]
+    fn each_item_names_the_recipes_it_comes_from() {
+        let recipes = [
+            labelled("Fry @garlic{2%cloves} and @onion{1}.", 2.0, "Dinner/Pasta.cook"),
+            labelled("Add @garlic{1%clove} and @basil.", 1.0, "Soup.cook"),
+        ];
+        let result = build_shopping_list(&recipes, &[], None, None);
+        assert_eq!(sources(&result), vec![
+            ("basil".to_string(), strings(&["Soup.cook"])),
+            ("garlic".to_string(), strings(&["Dinner/Pasta.cook", "Soup.cook"])),
+            ("onion".to_string(), strings(&["Dinner/Pasta.cook"])),
+        ]);
+    }
+
+    #[test]
+    fn sources_follow_case_merging() {
+        let recipes = [
+            labelled("Add @Sugar{1%tsp}.", 1.0, "Tea.cook"),
+            labelled("Add @sugar{2%tsp}.", 1.0, "Cake.cook"),
+        ];
+        let result = build_shopping_list(&recipes, &[], None, None);
+        assert_eq!(sources(&result), vec![("Sugar".to_string(), strings(&["Tea.cook", "Cake.cook"]))]);
+    }
+
+    #[test]
+    fn sources_follow_aisle_common_names() {
+        let aisle = "[produce]\ntomatoes|tomato\n";
+        let recipes = [
+            labelled("Add @tomato{1}.", 1.0, "Salad.cook"),
+            labelled("Add @Tomatoes{2}.", 1.0, "Sauce.cook"),
+        ];
+        let result = build_shopping_list(&recipes, &[], Some(aisle), None);
+        assert_eq!(result.categories[0].name, "produce");
+        assert_eq!(sources(&result), vec![("tomatoes".to_string(), strings(&["Salad.cook", "Sauce.cook"]))]);
+    }
+
+    #[test]
+    fn a_recipe_listed_twice_is_named_once() {
+        let recipes = [
+            labelled("Add @milk{1%l}.", 1.0, "Pancakes.cook"),
+            labelled("Add @milk{1%l}.", 2.0, "Pancakes.cook"),
+        ];
+        let result = build_shopping_list(&recipes, &[], None, None);
+        assert_eq!(sources(&result), vec![("milk".to_string(), strings(&["Pancakes.cook"]))]);
+    }
+
+    #[test]
+    fn free_hand_lines_add_no_sources() {
+        let recipes = [labelled("Add @milk{500%ml}.", 1.0, "Pancakes.cook")];
+        let result = build_shopping_list(&recipes, &[free_hand("milk", Some("1%l")), free_hand("bread", None)], None, None);
+        assert_eq!(sources(&result), vec![
+            ("bread".to_string(), Vec::new()),
+            ("milk".to_string(), strings(&["Pancakes.cook"])),
+        ]);
+    }
+
+    #[test]
+    fn partly_covered_pantry_items_keep_their_sources() {
+        let pantry = "[pantry]\nflour = \"100%g\"\n";
+        let recipes = [
+            labelled("Add @flour{200%g}.", 1.0, "Bread.cook"),
+            labelled("Add @flour{50%g}.", 1.0, "Roux.cook"),
+        ];
+        let result = build_shopping_list(&recipes, &[], None, Some(pantry));
+        assert_eq!(other(&result), vec![("flour".to_string(), "150 g".to_string())]);
+        assert_eq!(sources(&result), vec![("flour".to_string(), strings(&["Bread.cook", "Roux.cook"]))]);
+    }
+
+    #[test]
+    fn unlabelled_recipes_serialize_without_sources() {
+        let recipes: Vec<RecipeInput> = serde_json::from_str(r#"[{"content": "Add @milk{1%l}.", "scale": 1}]"#).unwrap();
+        let json = serde_json::to_string(&build_shopping_list(&recipes, &[], None, None)).unwrap();
+        assert!(!json.contains("sources"), "{json}");
+    }
+
     #[test]
     fn free_hand_lines_merge_with_recipe_ingredients_unscaled() {
-        let recipes = [RecipeInput { content: "Add @milk{500%ml} and @flour{200%g}.".into(), scale: 2.0 }];
+        let recipes = [RecipeInput { content: "Add @milk{500%ml} and @flour{200%g}.".into(), scale: 2.0, source: None }];
         let items = [
             free_hand("Milk", Some("2%l")),
             free_hand("lemons", Some("3")),

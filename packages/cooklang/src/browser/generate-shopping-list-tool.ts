@@ -20,7 +20,7 @@ import { CommandRegistry } from '@theia/core/lib/common/command';
 import { ShoppingListGenerator } from './shopping-list-generator';
 import { RecipeReferenceResolver, ResolvedRecipeReference, flattenReferences } from './recipe-reference-resolver';
 import { ReportConfigService } from './report-config-service';
-import { ShoppingListResult } from '../common/shopping-list-types';
+import { ShoppingListCategory, ShoppingListResult } from '../common/shopping-list-types';
 
 interface GenerateShoppingListArgs {
     recipes?: unknown;
@@ -253,7 +253,20 @@ export class GenerateShoppingListTool implements ToolProvider {
             return this.fail(PLUGIN_MISSING);
         }
         const live = await this.commandRegistry.executeCommand<ShoppingListResult>(ADD_RECIPES_COMMAND, request);
-        return JSON.stringify({ ...(live ?? EMPTY_RESULT), added: true, recipes });
+        return JSON.stringify({ ...this.withoutSources(live ?? EMPTY_RESULT), added: true, recipes });
+    }
+
+    /**
+     * The plugin's list carries each item's recipe paths for its hover text.
+     * The chat history is re-sent whole on every turn, so the model gets the
+     * same `{ name, quantities }` items as from a headless run.
+     */
+    protected withoutSources(result: ShoppingListResult): ShoppingListResult {
+        const strip = (category: ShoppingListCategory): ShoppingListCategory => ({
+            ...category,
+            items: category.items.map(({ name, quantities }) => ({ name, quantities })),
+        });
+        return { ...result, categories: result.categories.map(strip), other: strip(result.other) };
     }
 
     protected fail(message: string): string {
