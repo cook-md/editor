@@ -66,7 +66,9 @@ export class MermaidRenderer {
      */
     protected ensureInitialized(mermaid: MermaidModule['default'], theme: MermaidTheme): void {
         if (this.initializedTheme !== theme) {
-            mermaid.initialize({ startOnLoad: false, theme, securityLevel: 'strict' });
+            // Mermaid 12 switched the default layout and look; pin the previous
+            // ones so existing diagrams keep their layout and colours.
+            mermaid.initialize({ startOnLoad: false, theme, securityLevel: 'strict', layout: 'dagre', look: 'classic' });
             this.initializedTheme = theme;
         }
     }
