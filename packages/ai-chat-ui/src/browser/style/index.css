@@ -1645,6 +1645,9 @@ div:last-child>.theia-ChatNode {
     align-items: center;
     justify-content: center;
     height: 100%;
+    padding: 0 16px;
+    /* A headline that wraps fills the row, so center its lines too. */
+    text-align: center;
 }
 
 .ai-chat-gate-icon {
@@ -1656,6 +1659,7 @@ div:last-child>.theia-ChatNode {
 .ai-chat-gate-title {
     font-size: 15px;
     margin-bottom: 6px;
+    text-wrap: balance;
 }
 
 .ai-chat-gate-message {
