@@ -30,6 +30,7 @@ import { HoverService } from '@theia/core/lib/browser/hover-service';
 import { SubscriptionFrontendService } from '@theia/cooklang-account/lib/browser/subscription-frontend-service';
 import { MenuRecipeOutletInfo, PreviewBadge, PreviewOutletContext } from '../common/cooklang-outlet-context';
 import { PreviewBadgeController } from './preview-badge-controller';
+import { PreviewExportDocument, PreviewExportRenderer } from './preview-export-renderer';
 
 import '../../src/browser/style/menu-preview.css';
 
@@ -76,6 +77,9 @@ export class MenuPreviewWidget extends ReactWidget implements Navigatable {
 
     @inject(SubscriptionFrontendService)
     protected readonly subscriptions: SubscriptionFrontendService;
+
+    @inject(PreviewExportRenderer)
+    protected readonly exportRenderer: PreviewExportRenderer;
 
     protected uri: URI;
     protected menuResult: MenuParseResult | undefined;
@@ -157,6 +161,21 @@ export class MenuPreviewWidget extends ReactWidget implements Navigatable {
 
     createMoveToUri(resourceUri: URI): URI | undefined {
         return resourceUri;
+    }
+
+    // --- Export ---
+
+    /**
+     * The menu as a standalone, print-friendly document for print / PDF / PNG
+     * export, at the current scale and without the preview's controls (see
+     * {@link PreviewExportRenderer}). Resolves to `undefined` while the menu
+     * has no sections to show.
+     */
+    async getExportDocument(): Promise<PreviewExportDocument | undefined> {
+        if (!this.menuResult || this.menuResult.sections.length === 0) {
+            return undefined;
+        }
+        return this.exportRenderer.renderMenu({ menu: this.menuResult, uri: this.uri, scale: this.scale });
     }
 
     // --- Document change listeners ---

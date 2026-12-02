@@ -54,6 +54,8 @@ import { MenuPreviewContribution } from './menu-preview-contribution';
 import { REPORT_WIDGET_ID, ReportWidgetOptions, createReportWidget } from './report-widget';
 import { ReportContribution } from './report-contribution';
 import { ReportExportContribution } from './report-export-contribution';
+import { PreviewExportContribution } from './preview-export-contribution';
+import { PreviewExportRenderer } from './preview-export-renderer';
 import { ReportConfigService } from './report-config-service';
 import { PluginReportService } from './plugin-report-service';
 import { ReportPresenter } from './report-presenter';
@@ -218,6 +220,12 @@ export default new ContainerModule((bind, _unbind, _isBound, rebind) => {
     bind(ReportExportContribution).toSelf().inSingletonScope();
     bind(CommandContribution).toService(ReportExportContribution);
     bind(TabBarToolbarContribution).toService(ReportExportContribution);
+
+    // Recipe and menu preview print/export commands + toolbar
+    bind(PreviewExportRenderer).toSelf().inSingletonScope();
+    bind(PreviewExportContribution).toSelf().inSingletonScope();
+    bind(CommandContribution).toService(PreviewExportContribution);
+    bind(TabBarToolbarContribution).toService(PreviewExportContribution);
 
     // Cooklang preferences
     bindCooklangPreferences(bind);
