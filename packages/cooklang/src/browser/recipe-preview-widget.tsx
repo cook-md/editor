@@ -43,6 +43,7 @@ import { CooklangOutletService } from './cooklang-outlet-service';
 import { CooklangOutlets } from './cooklang-outlets';
 import { PreviewBadgeController } from './preview-badge-controller';
 import { IngredientOutletInfo, PreviewBadge, PreviewOutletContext } from '../common/cooklang-outlet-context';
+import { PreviewExportDocument, PreviewExportRenderer } from './preview-export-renderer';
 
 import '../../src/browser/style/recipe-preview.css';
 
@@ -101,6 +102,9 @@ export class RecipePreviewWidget extends ReactWidget implements Navigatable {
 
     @inject(SubscriptionFrontendService)
     protected readonly subscriptions: SubscriptionFrontendService;
+
+    @inject(PreviewExportRenderer)
+    protected readonly exportRenderer: PreviewExportRenderer;
 
     protected uri: URI;
     protected recipe: Recipe | undefined;
@@ -239,6 +243,26 @@ export class RecipePreviewWidget extends ReactWidget implements Navigatable {
 
     createMoveToUri(resourceUri: URI): URI | undefined {
         return resourceUri;
+    }
+
+    // --- Export ---
+
+    /**
+     * The recipe as a standalone, print-friendly document for print / PDF /
+     * PNG export: at the current scale, with its images, but without the
+     * preview's controls and live timer state (see {@link PreviewExportRenderer}).
+     * Resolves to `undefined` until the recipe has parsed.
+     */
+    async getExportDocument(): Promise<PreviewExportDocument | undefined> {
+        if (!this.recipe) {
+            return undefined;
+        }
+        return this.exportRenderer.renderRecipe({
+            recipe: this.recipe,
+            title: this.recipeName(),
+            scale: this.scale,
+            images: this.images,
+        });
     }
 
     // --- Document change listeners ---

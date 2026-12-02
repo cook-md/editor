@@ -26,6 +26,12 @@ describe('buildReportExportDocument', () => {
         expect(doc).to.include(REPORT_EXPORT_CSS);
     });
 
+    it('embeds a supplied stylesheet instead of the report one', () => {
+        const doc = buildReportExportDocument({ contentHtml: '<p>hi</p>', title: 'Pancakes', css: '.x { color: red; }' });
+        expect(doc).to.include('<style>.x { color: red; }</style>');
+        expect(doc).to.not.include(REPORT_EXPORT_CSS);
+    });
+
     it('embeds the supplied content verbatim', () => {
         // The widget passes content already wrapped in `.theia-cooklang-report-content`;
         // the builder embeds it as-is.

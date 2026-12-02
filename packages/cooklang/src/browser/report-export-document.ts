@@ -108,6 +108,8 @@ export interface ReportExportDocumentOptions {
     contentHtml: string;
     /** Human-readable document title (used for the <title> element). */
     title: string;
+    /** The stylesheet to embed; defaults to {@link REPORT_EXPORT_CSS}. */
+    css?: string;
 }
 
 /** Escape a string for safe insertion into HTML text or attribute content. */
@@ -121,8 +123,9 @@ function escapeHtml(value: string): string {
 }
 
 /**
- * Build a self-contained HTML document for a rendered report, suitable for
- * loading into an offscreen BrowserWindow for print / PDF / PNG export.
+ * Build a self-contained HTML document for a rendered report (or, with its own
+ * `css`, a recipe or menu preview), suitable for loading into an offscreen
+ * BrowserWindow for print / PDF / PNG export.
  */
 export function buildReportExportDocument(options: ReportExportDocumentOptions): string {
     return `<!doctype html>
@@ -130,7 +133,7 @@ export function buildReportExportDocument(options: ReportExportDocumentOptions):
 <head>
 <meta charset="utf-8">
 <title>${escapeHtml(options.title)}</title>
-<style>${REPORT_EXPORT_CSS}</style>
+<style>${options.css ?? REPORT_EXPORT_CSS}</style>
 </head>
 <body>
 ${options.contentHtml}
