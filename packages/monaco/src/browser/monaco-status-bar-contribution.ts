@@ -15,7 +15,7 @@
 // *****************************************************************************
 
 import { injectable } from '@theia/core/shared/inversify';
-import { DisposableCollection, nls } from '@theia/core';
+import { Disposable, DisposableCollection, nls } from '@theia/core';
 import { StatusBar, StatusBarAlignment, Widget, WidgetStatusBarContribution } from '@theia/core/lib/browser';
 import { EditorCommands, EditorWidget } from '@theia/editor/lib/browser';
 import { MonacoEditor } from './monaco-editor';
@@ -46,6 +46,12 @@ export class MonacoStatusBarContribution implements WidgetStatusBarContribution<
                 this.setConfigTabSizeWidget(statusBar, editorModel);
                 this.setLineEndingWidget(statusBar, editorModel);
             }));
+            // The status bar keeps its items when the next current widget has no contribution
+            // (e.g. a recipe preview), so clear them with the editor they describe: their
+            // commands have no editor to act on once it is gone.
+            const onEditorDisposed = (): void => this.deactivate(statusBar);
+            editor.disposed.connect(onEditorDisposed);
+            this.toDispose.push(Disposable.create(() => editor.disposed.disconnect(onEditorDisposed)));
             let previous = editorModel.getEOL();
             this.toDispose.push(editorModel.onDidChangeContent(e => {
                 if (previous !== e.eol) {

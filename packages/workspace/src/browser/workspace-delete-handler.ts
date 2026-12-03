@@ -22,7 +22,7 @@ import { WorkspaceService } from './workspace-service';
 import { WorkspaceUtils } from './workspace-utils';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import { FileSystemPreferences } from '@theia/filesystem/lib/common/filesystem-preferences';
-import { FileDeleteOptions, FileSystemProviderCapabilities } from '@theia/filesystem/lib/common/files';
+import { FileDeleteOptions, FileOperationError, FileOperationResult, FileSystemProviderCapabilities } from '@theia/filesystem/lib/common/files';
 import { nls } from '@theia/core/lib/common/nls';
 
 @injectable()
@@ -162,18 +162,38 @@ export class WorkspaceDeleteHandler implements UriCommandHandler<URI[]> {
     }
 
     protected async deleteFilePermanently(uri: URI, options: FileDeleteOptions): Promise<void> {
-        this.fileService.delete(uri, { ...options, useTrash: false });
+        try {
+            await this.fileService.delete(uri, { ...options, useTrash: false });
+        } catch (error) {
+            if (!this.isAlreadyDeleted(error)) {
+                throw error;
+            }
+        }
     }
 
     protected async moveFileToTrash(uri: URI, options: FileDeleteOptions): Promise<void> {
         try {
             await this.fileService.delete(uri, { ...options, useTrash: true });
         } catch (error) {
+            if (this.isAlreadyDeleted(error)) {
+                return;
+            }
             console.error('Error deleting with trash:', error);
             if (await this.confirmDeletePermanently(uri)) {
                 return this.deleteFilePermanently(uri, options);
             }
         }
+    }
+
+    /**
+     * Whether a delete failed only because the resource is already gone, e.g. removed
+     * outside the application while the explorer still lists it (common on network
+     * shares, which report no file changes). The goal is met, so this is not an error.
+     *
+     * @param error the error thrown by `FileService.delete`.
+     */
+    protected isAlreadyDeleted(error: unknown): boolean {
+        return error instanceof FileOperationError && error.fileOperationResult === FileOperationResult.FILE_NOT_FOUND;
     }
 
     /**

@@ -228,12 +228,29 @@ export class MonacoEditorCommandHandlers implements CommandContribution {
 
     protected registerEditorCommandHandlers(): void {
         this.monacoCommandRegistry.registerHandler(EditorCommands.SHOW_REFERENCES.id, this.newShowReferenceHandler());
-        this.monacoCommandRegistry.registerHandler(EditorCommands.CONFIG_INDENTATION.id, this.newConfigIndentationHandler());
-        this.monacoCommandRegistry.registerHandler(EditorCommands.CONFIG_EOL.id, this.newConfigEolHandler());
-        this.monacoCommandRegistry.registerHandler(EditorCommands.INDENT_USING_SPACES.id, this.newConfigTabSizeHandler(true));
-        this.monacoCommandRegistry.registerHandler(EditorCommands.INDENT_USING_TABS.id, this.newConfigTabSizeHandler(false));
+        this.registerCurrentEditorHandler(EditorCommands.CONFIG_INDENTATION.id, this.newConfigIndentationHandler());
+        this.registerCurrentEditorHandler(EditorCommands.CONFIG_EOL.id, this.newConfigEolHandler());
+        this.registerCurrentEditorHandler(EditorCommands.INDENT_USING_SPACES.id, this.newConfigTabSizeHandler(true));
+        this.registerCurrentEditorHandler(EditorCommands.INDENT_USING_TABS.id, this.newConfigTabSizeHandler(false));
         this.monacoCommandRegistry.registerHandler(EditorCommands.REVERT_EDITOR.id, this.newRevertActiveEditorHandler());
         this.monacoCommandRegistry.registerHandler(EditorCommands.REVERT_AND_CLOSE.id, this.newRevertAndCloseActiveEditorHandler());
+    }
+
+    /**
+     * Registers a handler that acts on `EditorManager.currentEditor`, the editor the status bar
+     * describes (see `MonacoStatusBarContribution`). Handlers registered through
+     * `MonacoCommandRegistry` act on the last *focused* Monaco editor instead, which is unset when
+     * an editor was opened behind a non-focusable widget such as the recipe preview: clicking the
+     * indentation or line-ending status bar item then failed with "no active handlers".
+     */
+    protected registerCurrentEditorHandler(commandId: string, handler: MonacoEditorCommandHandler): void {
+        this.commandRegistry.registerHandler(commandId, {
+            execute: (...args) => {
+                const editor = MonacoEditor.getCurrent(this.editorManager);
+                return editor ? handler.execute(editor, ...args) : undefined;
+            },
+            isEnabled: () => !!MonacoEditor.getCurrent(this.editorManager)
+        });
     }
 
     protected newShowReferenceHandler(): MonacoEditorCommandHandler {

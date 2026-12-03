@@ -17,6 +17,7 @@
 import { injectable } from 'inversify';
 import { OpenHandler } from '../../browser/opener-service';
 import URI from '../../common/uri';
+import { FileUri } from '../../common/file-uri';
 import { HttpOpenHandler } from '../../browser/http-open-handler';
 
 export interface ExternalAppOpenHandlerOptions {
@@ -36,7 +37,9 @@ export class ExternalAppOpenHandler implements OpenHandler {
     async open(uri: URI): Promise<undefined> {
         // For files 'file:' scheme, system accepts only the path.
         // For other protocols e.g. 'vscode:' we use the full URI to propagate target app information.
-        window.electronTheiaCore.openWithSystemApp(uri.toString(true));
+        // Sending a file URI instead failed on Windows for non-ASCII paths ("Failed to open: ...
+        // (0x2)", Sentry EDITOR-28). `FileUri.fsPath` keeps the host of UNC paths (\\server\share).
+        window.electronTheiaCore.openWithSystemApp(uri.scheme === 'file' ? FileUri.fsPath(uri) : uri.toString(true));
         return undefined;
     }
 }

@@ -18,6 +18,7 @@ import {
     ipcMain, BrowserWindow, Menu, MenuItemConstructorOptions, webContents, WebContents, session, shell, clipboard, IpcMainEvent
 } from '@theia/electron/shared/electron';
 import * as nativeKeymap from '@theia/electron/shared/native-keymap';
+import * as path from 'path';
 
 import { inject, injectable } from 'inversify';
 import { FrontendApplicationState, StopReason } from '../common/frontend-application-state';
@@ -168,9 +169,7 @@ export class TheiaMainApi implements ElectronMainApplicationContribution {
             shell.showItemInFolder(fsPath);
         });
 
-        ipcMain.on(CHANNEL_OPEN_WITH_SYSTEM_APP, (event, uri) => {
-            shell.openExternal(uri);
-        });
+        ipcMain.on(CHANNEL_OPEN_WITH_SYSTEM_APP, (event, location: string) => this.openWithSystemApp(location));
 
         ipcMain.handle(CHANNEL_GET_TITLE_STYLE_AT_STARTUP, event => application.getTitleBarStyleAtStartup(event.sender));
 
@@ -259,6 +258,26 @@ export class TheiaMainApi implements ElectronMainApplicationContribution {
                 webContent.send('keyboardLayoutChanged', newLayout);
             }
         });
+    }
+
+    /**
+     * Opens a file path with its default application, or a URI (e.g. `vscode:`) with its handler.
+     * Paths go through `shell.openPath`: `shell.openExternal` takes URLs, and on Windows a file
+     * URL with UTF-8 escapes resolves to the wrong file name ("Failed to open: ... (0x2)").
+     * Failures are logged, not left as an unhandled rejection in the main process.
+     */
+    protected openWithSystemApp(location: string): void {
+        if (path.isAbsolute(location)) {
+            // The path stays out of the log: console output becomes telemetry breadcrumbs.
+            shell.openPath(location).then(error => {
+                if (error) {
+                    console.error(`Failed to open a '${path.extname(location)}' file with the system application: ${error}`);
+                }
+            });
+        } else {
+            shell.openExternal(location).catch(error =>
+                console.error(`Failed to open a '${location.split(':')[0]}:' URI with the system application:`, error));
+        }
     }
 
     private isASCI(accelerator: string | undefined): boolean {
