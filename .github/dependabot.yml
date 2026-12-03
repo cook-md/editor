@@ -89,6 +89,25 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "mocha"
         update-types: ["version-update:semver-major"]
+      # Majors that fail the build (2026-12): glob 8+ drops the callback API
+      # that @theia/re-exports wraps with util.promisify (ERR_INVALID_ARG_TYPE);
+      # react-virtuoso 3+/4 changes the list typings tree-widget.tsx uses
+      # (TS7006); markdown-it 15 changes the plugin type markdown-renderer.ts
+      # passes (TS2345); uuid 12+ is ESM-only. Migrate deliberately.
+      - dependency-name: "glob"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-virtuoso"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "markdown-it"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@types/markdown-it"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "uuid"
+        update-types: ["version-update:semver-major"]
+      # Electron majors need a run of the packaged app (native modules:
+      # node-pty, native-keymap, drivelist). Patch/minor updates still arrive.
+      - dependency-name: "electron"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-dependencies:
         patterns:
