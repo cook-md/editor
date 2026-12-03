@@ -8,7 +8,12 @@ on:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    # Same pin as the Linux build in release-please.yml (amd64v3 GCC on 26.04).
+    runs-on: ubuntu-24.04
+    # Build shipped C/C++ for the plain x86-64 baseline; see release-please.yml.
+    env:
+      CFLAGS: -march=x86-64 -mtune=generic
+      CXXFLAGS: -march=x86-64 -mtune=generic
     # A green run takes ~10 minutes; a cold npm/cargo cache roughly triples that.
     # Without this the job inherits GitHub's 6h default, so anything that stalls
     # (see the apt step below) burns a runner for six hours before reporting.
@@ -40,9 +45,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             packages/cooklang-native/target
-          key: ${{ runner.os }}-host-cargo-${{ hashFiles('packages/cooklang-native/Cargo.lock') }}
+          key: ${{ runner.os }}-host-cargo-v2-${{ hashFiles('packages/cooklang-native/Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-host-cargo-
+            ${{ runner.os }}-host-cargo-v2-
 
       - name: Cache node_modules
         id: node-modules-cache
@@ -55,9 +60,9 @@ jobs:
             app/node_modules
             packages/*/shared
             dev-packages/ffmpeg/build
-          key: ${{ runner.os }}-host-nm-v3-${{ hashFiles('package-lock.json', 'lerna.json') }}
+          key: ${{ runner.os }}-host-nm-v4-${{ hashFiles('package-lock.json', 'lerna.json') }}
           restore-keys: |
-            ${{ runner.os }}-host-nm-v3-
+            ${{ runner.os }}-host-nm-v4-
 
       # Normally seconds, but `apt-get update` has stalled indefinitely here when a
       # mirror goes unresponsive (azure.archive.ubuntu.com falling back to
@@ -97,6 +102,9 @@ jobs:
         run: npm run bundle
         env:
           NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Verify native modules target the x86-64 baseline
+        run: node scripts/check-x86-64-baseline.js
 
       # Same frontend-module guard as release.yml — catches silent feature
       # drops in the generated index before they ship.
