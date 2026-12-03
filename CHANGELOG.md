@@ -13,6 +13,21 @@ Cook Editor is built on [Eclipse Theia](https://theia-ide.org/). For changes
 to the underlying Theia framework, see the
 [Theia changelog](https://github.com/eclipse-theia/theia/blob/master/CHANGELOG.md).
 
+## [0.1.0-alpha.62](https://github.com/cook-md/editor/compare/v0.1.0-alpha.61...v0.1.0-alpha.62) (2026-12-03)
+
+
+### Features
+
+* **preview:** print and export recipes and menus ([#293](https://github.com/cook-md/editor/issues/293)) ([d34726c](https://github.com/cook-md/editor/commit/d34726c2c065cde55dcbeb23b578e09d6e1c8656))
+* **shopping-list:** name the recipes behind each item ([#294](https://github.com/cook-md/editor/issues/294)) ([7a0e199](https://github.com/cook-md/editor/commit/7a0e199061f1b684ccf843a13c681823c08ce5f8))
+
+
+### Bug Fixes
+
+* **chat:** center the CookBot gate headline ([#291](https://github.com/cook-md/editor/issues/291)) ([bbd7912](https://github.com/cook-md/editor/commit/bbd79121f16d44bca228c7071a6c3d241dd280cc))
+* **chat:** don't load remote images in AI chat replies ([#324](https://github.com/cook-md/editor/issues/324)) ([26bf48a](https://github.com/cook-md/editor/commit/26bf48a061fe1532501df077c41eca4a625b0186))
+* Sentry issues EDITOR-26, -15, -1E, -28 ([#325](https://github.com/cook-md/editor/issues/325)) ([83a67a3](https://github.com/cook-md/editor/commit/83a67a3c767d947a008df8b96b987c4a0b80cfa7))
+
 ## [0.1.0-alpha.61](https://github.com/cook-md/editor/compare/v0.1.0-alpha.60...v0.1.0-alpha.61) (2026-11-27)
 
 
