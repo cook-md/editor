@@ -33,7 +33,7 @@ import { URI } from '@theia/core';
 @injectable()
 export class MarkdownPartRenderer implements ChatResponsePartRenderer<MarkdownChatResponseContent | InformationalChatResponseContent> {
     @inject(OpenerService) protected readonly openerService: OpenerService;
-    protected readonly markdownIt = markdownit().use(markdownitemoji.full);
+    protected readonly markdownIt = createChatMarkdownIt();
     canHandle(response: ChatResponseContent): number {
         if (MarkdownChatResponseContent.is(response)) {
             return 10;
@@ -60,6 +60,80 @@ const MarkdownRender = ({ response, openerService }: { response: MarkdownChatRes
 
     return <div ref={ref}></div>;
 };
+
+/**
+ * Inline image sources that load without a network request. Only these are
+ * rendered as images in AI chat output.
+ */
+const INLINE_IMAGE_SRC = /^data:image\/(?:png|jpe?g|gif|webp);/i;
+
+export function isInlineImageSource(src: string): boolean {
+    return INLINE_IMAGE_SRC.test(src.trim());
+}
+
+/**
+ * markdown-it for AI chat output. An image whose source is not an inline
+ * `data:` image is rendered as plain text instead of an `<img>`: the browser
+ * fetches an `<img>` as soon as the HTML is parsed, so a reply steered by text
+ * planted in the workspace (file names, recipe content) could otherwise leak
+ * data in the image URL without the user doing anything
+ * (GHSA-qwjm-9c66-w4q4). Upstream mitigates this with workspace trust, which
+ * the Cook Editor does not enable.
+ */
+export function createChatMarkdownIt(): ReturnType<typeof markdownit> {
+    const md = markdownit().use(markdownitemoji.full);
+    const renderImage = md.renderer.rules.image;
+    md.renderer.rules.image = (tokens, idx, options, env, self) => {
+        const token = tokens[idx];
+        const src = token.attrGet('src') ?? '';
+        if (renderImage && isInlineImageSource(src)) {
+            return renderImage(tokens, idx, options, env, self);
+        }
+        const alt = self.renderInlineAsText(token.children ?? [], options, env).trim();
+        let host = '';
+        try {
+            host = new URL(src).host;
+        } catch {
+            // relative or malformed source: no host to show
+        }
+        const label = [alt || 'image', host && `(${host})`, '- not loaded'].filter(Boolean).join(' ');
+        return `<span title="Images from the web are not loaded in chat">[${md.utils.escapeHtml(label)}]</span>`;
+    };
+    return md;
+}
+
+/**
+ * Strips the source of any `<img>` that is not an inline image, and every
+ * `srcset`, as a second guard next to {@link createChatMarkdownIt}. Runs on
+ * DOMPurify's detached document, before the HTML reaches a live element.
+ */
+const dropRemoteImageSources = (node: Element) => {
+    if (node.tagName === 'IMG' && !isInlineImageSource(node.getAttribute('src') ?? '')) {
+        node.removeAttribute('src');
+    }
+    node.removeAttribute('srcset');
+};
+
+/**
+ * Renders AI chat markdown to sanitized HTML that loads nothing from the
+ * network: remote images become text (see {@link createChatMarkdownIt}).
+ */
+export function renderChatMarkdownToHtml(markdown: string, skipSurroundingParagraph: boolean = false): string {
+    const markdownIt = createChatMarkdownIt();
+    // markdownIt always puts the content in a paragraph element, so we remove it if we don't want that
+    const html = skipSurroundingParagraph ? markdownIt.render(markdown).replace(/^<p>|<\/p>|<p><\/p>$/g, '') : markdownIt.render(markdown);
+    // The hook is added and removed around this one call so other DOMPurify users are unaffected.
+    DOMPurify.addHook('afterSanitizeAttributes', dropRemoteImageSources);
+    try {
+        return DOMPurify.sanitize(html, {
+            // DOMPurify usually strips non http(s) links from hrefs
+            // but we want to allow them (see handleClick via OpenerService below)
+            ALLOW_UNKNOWN_PROTOCOLS: true
+        });
+    } finally {
+        DOMPurify.removeHook('afterSanitizeAttributes', dropRemoteImageSources);
+    }
+}
 
 export interface DeclaredEventsEventListenerObject extends EventListenerObject {
     handledEvents?: (keyof HTMLElementEventMap)[];
@@ -93,17 +167,8 @@ export const useMarkdownRendering = (
     const ref = useRef<HTMLDivElement | null>(null);
     const markdownString = typeof markdown === 'string' ? markdown : markdown.value;
     useEffect(() => {
-        const markdownIt = markdownit().use(markdownitemoji.full);
         const host = document.createElement('div');
-
-        // markdownIt always puts the content in a paragraph element, so we remove it if we don't want that
-        const html = skipSurroundingParagraph ? markdownIt.render(markdownString).replace(/^<p>|<\/p>|<p><\/p>$/g, '') : markdownIt.render(markdownString);
-
-        host.innerHTML = DOMPurify.sanitize(html, {
-            // DOMPurify usually strips non http(s) links from hrefs
-            // but we want to allow them (see handleClick via OpenerService below)
-            ALLOW_UNKNOWN_PROTOCOLS: true
-        });
+        host.innerHTML = renderChatMarkdownToHtml(markdownString, skipSurroundingParagraph);
         while (ref?.current?.firstChild) {
             ref.current.removeChild(ref.current.firstChild);
         }
