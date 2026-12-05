@@ -13,7 +13,7 @@
     "@theia/markers": "1.70.0",
     "@theia/messages": "1.70.0",
     "@theia/monaco": "1.70.0",
-    "@theia/monaco-editor-core": "1.108.201",
+    "@theia/monaco-editor-core": "1.144.1",
     "@theia/navigator": "1.70.0",
     "@theia/output": "1.70.0",
     "@theia/plugin": "1.70.0",

@@ -5,7 +5,7 @@
   "dependencies": {
     "@theia/core": "1.70.0",
     "@theia/monaco": "1.70.0",
-    "@theia/monaco-editor-core": "1.108.201",
+    "@theia/monaco-editor-core": "1.144.1",
     "@theia/preferences": "1.70.0",
     "@theia/userstorage": "1.70.0",
     "jsonc-parser": "^2.2.0",
