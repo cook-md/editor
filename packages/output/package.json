@@ -3,7 +3,7 @@
   "version": "1.70.0",
   "description": "Theia - Output Extension",
   "dependencies": {
-    "@theia/core": "1.70.0",
+    "@theia/core": "1.73.0",
     "@theia/editor": "1.70.0",
     "@theia/monaco": "1.70.0",
     "@theia/monaco-editor-core": "1.108.201",
