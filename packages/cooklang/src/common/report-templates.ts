@@ -11,6 +11,8 @@
 // See LICENSE-AGPL for the full license text.
 // *****************************************************************************
 
+import { NUTRITION_REPORT_ID, NUTRITION_REPORT_KEYS, buildNutritionReportTemplate } from './nutrition-report-template';
+
 /**
  * A report template bundled with the editor, available even when the
  * workspace has no template directories.
@@ -20,6 +22,10 @@ export interface BuiltInReportTemplate {
     label: string;
     /** nls key used to localize `label` at display points. */
     localizationKey?: string;
+    /** How the output is displayed; markdown when unset. */
+    outputFormat?: ReportOutputFormat;
+    /** What the report shows and which arguments it takes, for the AI tools. */
+    description?: string;
     content: string;
 }
 
@@ -80,6 +86,18 @@ export namespace ReportTemplates {
 - [ ] {{ ingredient.name }}{% if ingredient.quantity %}: {{ ingredient.quantity }}{% endif %}
 {% endfor %}
 {% endfor %}`
+        },
+        {
+            id: NUTRITION_REPORT_ID,
+            label: 'Nutrition (built-in)',
+            localizationKey: 'theia/cooklang/templateNutrition',
+            outputFormat: 'html',
+            description: 'Nutrition against daily values: energy, macro split, protein, fiber, saturated fat, sodium and ten '
+                + 'vitamins and minerals. A .menu shows the average per person per day; a .cook shows one serving against one meal. '
+                + 'renderTemplate arguments for this template only: targets (nutrient key to daily amount, e.g. {"kcal": 1800}), '
+                + 'limits (keys checked as "at most", e.g. ["kcal"]) and standard (fda, eu or uk). '
+                + `Keys: ${NUTRITION_REPORT_KEYS.join(', ')}. Needs Cook Basic or Pro.`,
+            content: buildNutritionReportTemplate(),
         }
     ];
 

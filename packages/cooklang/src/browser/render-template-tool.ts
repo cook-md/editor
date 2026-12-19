@@ -15,7 +15,11 @@ import { injectable, inject } from '@theia/core/shared/inversify';
 import { ToolProvider, ToolRequest } from '@theia/ai-core/lib/common';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import URI from '@theia/core/lib/common/uri';
-import { CooklangLanguageService, CooklangUri, ReportOutputFormat, ReportTemplates } from '../common';
+import {
+    CooklangLanguageService, CooklangUri, NUTRITION_REPORT_ID, ReportOutputFormat, ReportTemplates,
+    buildNutritionReportTemplate, hasNutritionReportArgs, parseNutritionReportArgs,
+    reportAccessMessage, reportAccessProblem,
+} from '../common';
 import { ReportConfigService } from './report-config-service';
 import { ReportPresenter } from './report-presenter';
 import { MAX_BATCH_ITEMS, parseBatchArg } from './batch-args';
@@ -28,6 +32,10 @@ interface RenderTemplateArgs {
     show?: boolean;
     outputFormat?: ReportOutputFormat;
     scale?: number;
+    /** Arguments of the built-in nutrition report; validated before use. */
+    targets?: unknown;
+    limits?: unknown;
+    standard?: unknown;
 }
 
 /** One recipe's outcome in a batched render. */
@@ -49,6 +57,10 @@ interface ResolvedTemplate {
     inlineTemplateContent?: string;
     /** Format to force on the tab; undefined lets the widget infer it from the file name. */
     defaultOutputFormat?: ReportOutputFormat;
+    /** Format the tab always uses, whatever the caller asked for. */
+    fixedOutputFormat?: ReportOutputFormat;
+    /** Added to the returned output once the Report tab is open. */
+    shownNote?: string;
 }
 
 const BUILT_IN_PREFIX = 'builtin:';
@@ -103,6 +115,9 @@ export class RenderTemplateTool implements ToolProvider {
                 + '{`name`, `error`} for references that did not resolve. For a menu, `ingredients` holds only the loose '
                 + 'items written directly in the menu — never sum it for plan totals; use `day.ingredients` or '
                 + '`plan.all_ingredients`. '
+                + 'For a standard nutrition report on a recipe or a menu, render templateUri "builtin:nutrition" (with show=true '
+                + 'to present it): the Report tab gets the full page and you get a short text summary back, so one call is enough. '
+                + 'It alone takes targets, limits and standard. '
                 + 'To save a template for reuse, write it as a `.jinja` file with the suggestFileContent tool '
                 + '(convention: config/reports/), then render it by templateUri.',
             parameters: {
@@ -116,7 +131,8 @@ export class RenderTemplateTool implements ToolProvider {
                         type: 'string',
                         description: 'A saved template to render: a workspace-relative path to a .jinja/.j2/.jinja2 file '
                             + '(e.g. "config/reports/cost.jinja"; absolute path or file:// URI also works), or a built-in id '
-                            + '("builtin:ingredients", "builtin:shopping-list"). Renders the file\'s saved content on disk (unsaved editor edits are not included). '
+                            + '("builtin:ingredients", "builtin:shopping-list", "builtin:nutrition"). '
+                            + 'Renders the file\'s saved content on disk (unsaved editor edits are not included). '
                             + 'Mutually exclusive with templateContent.',
                     },
                     recipeUri: {
@@ -151,6 +167,24 @@ export class RenderTemplateTool implements ToolProvider {
                         type: 'number',
                         description: 'Recipe scale factor. Default 1.',
                     },
+                    targets: {
+                        type: 'object',
+                        additionalProperties: { type: 'number' },
+                        description: 'Only with templateUri "builtin:nutrition": daily targets that replace the reference values, '
+                            + 'as nutrient key to amount per person per day, e.g. {"kcal": 1800, "fiber_g": 30}. '
+                            + 'listReportTemplates gives the keys.',
+                    },
+                    limits: {
+                        type: 'array',
+                        items: { type: 'string' },
+                        description: 'Only with templateUri "builtin:nutrition": keys to check as "at most" with no tolerance, '
+                            + 'e.g. ["kcal"] for a calorie ceiling.',
+                    },
+                    standard: {
+                        type: 'string',
+                        enum: ['fda', 'eu', 'uk'],
+                        description: 'Only with templateUri "builtin:nutrition": the daily-value table. Default fda.',
+                    },
                 },
             },
             handler: async (argString: string) => this.execute(argString),
@@ -169,9 +203,13 @@ export class RenderTemplateTool implements ToolProvider {
         if (hasContent === hasUri) {
             return this.fail('Pass exactly one of templateContent or templateUri.');
         }
+        const nutritionArgs = args.targets !== undefined || args.limits !== undefined || args.standard !== undefined;
+        if (nutritionArgs && args.templateUri !== NUTRITION_REPORT_ID) {
+            return this.fail(`targets, limits and standard apply to templateUri "${NUTRITION_REPORT_ID}" only.`);
+        }
         const template = args.templateContent
             ? this.inlineTemplate(args.templateContent)
-            : await this.resolveTemplate(args.templateUri ?? '');
+            : await this.resolveTemplate(args.templateUri ?? '', args);
         if ('error' in template) {
             return this.fail(template.error);
         }
@@ -207,23 +245,32 @@ export class RenderTemplateTool implements ToolProvider {
         } catch (e) {
             return this.fail(`Render failed: ${this.message(e)}`);
         }
-        if (args.show) {
-            const result = this.tryParse(resultJson);
-            if (result && result.output !== undefined) {
-                try {
-                    await this.reportPresenter.show({
-                        uri: recipeUri.toString(),
-                        templateId: template.templateId,
-                        templateLabel: template.templateLabel,
-                        templateUri: template.templateUri,
-                        inlineTemplateContent: template.inlineTemplateContent,
-                        outputFormat: args.outputFormat ?? template.defaultOutputFormat,
-                        scale: args.scale ?? 1,
-                    });
-                } catch (e) {
-                    console.warn('[cooklang] renderTemplate: failed to show report tab:', e);
-                }
+        const result = this.tryParse(resultJson);
+        // A sign-in or plan problem is the user's to fix: the tab still opens
+        // (it shows what to do) and the caller gets a sentence, not a raw error.
+        const accessProblem = reportAccessProblem(result?.error);
+        let shown = false;
+        if (args.show && result && (result.output !== undefined || accessProblem)) {
+            try {
+                await this.reportPresenter.show({
+                    uri: recipeUri.toString(),
+                    templateId: template.templateId,
+                    templateLabel: template.templateLabel,
+                    templateUri: template.templateUri,
+                    inlineTemplateContent: template.inlineTemplateContent,
+                    outputFormat: template.fixedOutputFormat ?? args.outputFormat ?? template.defaultOutputFormat,
+                    scale: args.scale ?? 1,
+                });
+                shown = true;
+            } catch (e) {
+                console.warn('[cooklang] renderTemplate: failed to show report tab:', e);
             }
+        }
+        if (accessProblem) {
+            return this.fail(reportAccessMessage(accessProblem));
+        }
+        if (shown && template.shownNote && result?.output !== undefined) {
+            return JSON.stringify({ output: `${result.output.trimEnd()}\n${template.shownNote}` });
         }
         // renderReport already returns `{ output }` | `{ error }`; pass through.
         return resultJson;
@@ -285,9 +332,11 @@ export class RenderTemplateTool implements ToolProvider {
             if (!parsed) {
                 return { recipeUri: ref, error: 'Render returned an unreadable result.' };
             }
-            return parsed.error !== undefined
-                ? { recipeUri: ref, error: parsed.error }
-                : { recipeUri: ref, output: parsed.output };
+            if (parsed.error !== undefined) {
+                const accessProblem = reportAccessProblem(parsed.error);
+                return { recipeUri: ref, error: accessProblem ? reportAccessMessage(accessProblem) : parsed.error };
+            }
+            return { recipeUri: ref, output: parsed.output };
         } catch (e) {
             return { recipeUri: ref, error: `Render failed: ${this.message(e)}` };
         }
@@ -312,14 +361,22 @@ export class RenderTemplateTool implements ToolProvider {
      * Resolves `templateUri`: a `builtin:*` id, or a workspace-relative path /
      * absolute path / file URI of a `.jinja|.j2|.jinja2` file read from disk.
      */
-    protected async resolveTemplate(ref: string): Promise<ResolvedTemplate | { error: string }> {
+    protected async resolveTemplate(ref: string, args: RenderTemplateArgs = {}): Promise<ResolvedTemplate | { error: string }> {
         if (ref.startsWith(BUILT_IN_PREFIX)) {
             const builtIn = ReportTemplates.byId(ref);
             if (!builtIn) {
                 const known = ReportTemplates.BUILT_IN.map(template => template.id).join(', ');
                 return { error: `Unknown built-in template '${ref}'. Known built-ins: ${known}.` };
             }
-            return { content: builtIn.content, templateId: builtIn.id, templateLabel: builtIn.label };
+            if (builtIn.id === NUTRITION_REPORT_ID) {
+                return this.nutritionTemplate(builtIn.label, args);
+            }
+            return {
+                content: builtIn.content,
+                templateId: builtIn.id,
+                templateLabel: builtIn.label,
+                defaultOutputFormat: builtIn.outputFormat,
+            };
         }
         const uri = this.reportConfigService.resolveWorkspaceUri(ref);
         if (!uri) {
@@ -342,6 +399,27 @@ export class RenderTemplateTool implements ToolProvider {
         } catch (e) {
             return { error: `Could not read template ${uri.toString()}: ${this.message(e)}` };
         }
+    }
+
+    /**
+     * The built-in nutrition report. The caller gets the text digest (a page
+     * of HTML is of no use to a model and costs it thousands of tokens); the
+     * Report tab renders the HTML page, bound to the built-in id unless the
+     * arguments change the template.
+     */
+    protected nutritionTemplate(label: string, args: RenderTemplateArgs): ResolvedTemplate | { error: string } {
+        const parsed = parseNutritionReportArgs(args);
+        if ('error' in parsed) {
+            return parsed;
+        }
+        return {
+            content: buildNutritionReportTemplate(parsed, { digest: true }),
+            templateId: NUTRITION_REPORT_ID,
+            templateLabel: label,
+            inlineTemplateContent: hasNutritionReportArgs(parsed) ? buildNutritionReportTemplate(parsed) : undefined,
+            fixedOutputFormat: 'html',
+            shownNote: 'The full report is open in the Report tab.',
+        };
     }
 
     protected fail(message: string): string {

@@ -42,4 +42,18 @@ describe('ReportTemplates', () => {
         }
         expect(ReportTemplates.byId('nope')).to.equal(undefined);
     });
+
+    it('ships the nutrition report as an HTML built-in with a description', () => {
+        const nutrition = ReportTemplates.byId('builtin:nutrition');
+        expect(nutrition?.outputFormat).to.equal('html');
+        expect(nutrition?.description).to.contain('targets');
+        expect(nutrition?.description).to.contain('limits');
+        expect(nutrition?.description).to.contain('standard');
+        expect(nutrition?.content).to.contain('"digest":false');
+    });
+
+    it('leaves the markdown built-ins without an explicit format', () => {
+        expect(ReportTemplates.byId('builtin:ingredients')?.outputFormat).to.equal(undefined);
+        expect(ReportTemplates.byId('builtin:shopping-list')?.outputFormat).to.equal(undefined);
+    });
 });
