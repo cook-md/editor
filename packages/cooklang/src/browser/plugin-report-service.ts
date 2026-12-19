@@ -19,6 +19,7 @@ import { MonacoWorkspace } from '@theia/monaco/lib/browser/monaco-workspace';
 import { AuthContribution } from '@theia/cooklang-account/lib/browser/auth-contribution';
 import { CooklangLanguageService } from '../common/cooklang-language-service';
 import { PluginReportFailureReason, PluginReportResult } from '../common/plugin-report-types';
+import { classifyReportFailure } from '../common/report-access';
 import { ReportConfigService } from './report-config-service';
 
 /**
@@ -127,27 +128,8 @@ export class PluginReportService {
         return { ok: true, output: parsed.output };
     }
 
-    /**
-     * Classifies a failure by matching the message text. The auth, transport
-     * and "unavailable"/server wording comes from the fixed error templates
-     * in `cookmd-nutrition-client`, but a subscription-required error carries
-     * the server's own wording, and the `\b40[23]\b` check is defensive for
-     * status codes that may show up in future messages rather than one seen
-     * today.
-     */
+    /** Classifies a failure by matching the message text. */
     protected reason(message: string): PluginReportFailureReason {
-        if (/authentication required|unauthori[sz]ed/i.test(message)) {
-            return 'unauthenticated';
-        }
-        if (/subscription|payment required|forbidden|\b40[23]\b/i.test(message)) {
-            return 'forbidden';
-        }
-        if (/transport error|unavailable/i.test(message)) {
-            return 'network';
-        }
-        if (/server error/i.test(message)) {
-            return 'server';
-        }
-        return 'template';
+        return classifyReportFailure(message);
     }
 }

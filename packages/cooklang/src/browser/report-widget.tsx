@@ -17,13 +17,14 @@ import { ReactWidget } from '@theia/core/lib/browser/widgets/react-widget';
 import { Navigatable } from '@theia/core/lib/browser/navigatable-types';
 import { MarkdownRenderer } from '@theia/core/lib/browser/markdown-rendering/markdown-renderer';
 import { ThemeService } from '@theia/core/lib/browser/theming';
+import { CommandService } from '@theia/core/lib/common/command';
 import { nls } from '@theia/core/lib/common/nls';
 import { MonacoWorkspace } from '@theia/monaco/lib/browser/monaco-workspace';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import URI from '@theia/core/lib/common/uri';
 import * as React from '@theia/core/shared/react';
 import * as DOMPurify from '@theia/core/shared/dompurify';
-import { CooklangLanguageService, COOKLANG_LANGUAGE_ID, ReportOutputFormat, ReportTemplates } from '../common';
+import { CooklangLanguageService, COOKLANG_LANGUAGE_ID, ReportAccessProblem, ReportOutputFormat, ReportTemplates, reportAccessProblem } from '../common';
 import { ReportConfigService } from './report-config-service';
 import { ReportWidgetOptions, createReportWidgetId } from './report-widget-types';
 import { buildReportExportDocument } from './report-export-document';
@@ -73,6 +74,9 @@ export class ReportWidget extends ReactWidget implements Navigatable {
 
     @inject(ReportConfigService)
     protected readonly reportConfigService: ReportConfigService;
+
+    @inject(CommandService)
+    protected readonly commandService: CommandService;
 
     protected uri: URI;
     protected options: ReportWidgetOptions;
@@ -273,6 +277,10 @@ export class ReportWidget extends ReactWidget implements Navigatable {
     };
 
     protected renderBody(): React.ReactNode {
+        const accessProblem = reportAccessProblem(this.errorMessage);
+        if (accessProblem) {
+            return this.renderAccessNotice(accessProblem);
+        }
         if (this.errorMessage) {
             return (
                 <div className='theia-cooklang-report-error'>
@@ -309,8 +317,44 @@ export class ReportWidget extends ReactWidget implements Navigatable {
     }
 
     /**
+     * Shown in place of the raw error when the report needs data the user
+     * has no access to yet: what is missing and one button to get it. Signing
+     * in and plans both live in the account flow, which re-renders nothing
+     * here, so the notice also says to render again.
+     */
+    protected renderAccessNotice(problem: ReportAccessProblem): React.ReactNode {
+        const signedOut = problem === 'unauthenticated';
+        return (
+            <div className='theia-cooklang-report-notice'>
+                <strong>{nls.localize('theia/cooklang/reportNeedsPlanTitle', 'This report needs Cook Basic or Pro')}</strong>
+                <p>
+                    {signedOut
+                        ? nls.localize('theia/cooklang/reportNeedsSignIn',
+                            'It uses the cook.md nutrition data. Sign in to your account, then render the report again.')
+                        : nls.localize('theia/cooklang/reportNeedsPlan',
+                            'It uses the cook.md nutrition data, which your current plan does not include. Render the report again after you upgrade.')}
+                </p>
+                <button className='theia-button main' onClick={signedOut ? this.handleSignIn : this.handleSeePlans}>
+                    {signedOut
+                        ? nls.localizeByDefault('Sign in')
+                        : nls.localize('theia/cooklang/reportSeePlans', 'See plans')}
+                </button>
+            </div>
+        );
+    }
+
+    protected handleSignIn = (): void => {
+        this.commandService.executeCommand('cooked.login').catch(error => console.warn('[cooklang] sign-in failed:', error));
+    };
+
+    protected handleSeePlans = (): void => {
+        this.commandService.executeCommand('cooked.openAccount').catch(error => console.warn('[cooklang] open account failed:', error));
+    };
+
+    /**
      * Workspace templates declare their output format via the inner file
-     * extension (e.g. `shopping-list.yaml.jinja`); built-ins are markdown.
+     * extension (e.g. `shopping-list.yaml.jinja`); a built-in names its own
+     * and is markdown otherwise.
      */
     protected getOutputFormat(): ReportOutputFormat {
         if (this.options.outputFormat !== undefined) {
@@ -319,7 +363,7 @@ export class ReportWidget extends ReactWidget implements Navigatable {
         if (this.options.templateUri) {
             return ReportTemplates.outputFormat(new URI(this.options.templateUri).path.base);
         }
-        return 'markdown';
+        return ReportTemplates.byId(this.options.templateId)?.outputFormat ?? 'markdown';
     }
 
     // --- Disposal ---

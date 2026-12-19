@@ -40,7 +40,7 @@ class FakeFinder {
 
 interface ListResult {
     templates: Array<{ path: string; uri: string; name: string; directory?: string; outputFormat: string }>;
-    builtIn: Array<{ id: string; label: string }>;
+    builtIn: Array<{ id: string; label: string; outputFormat: string; description?: string }>;
 }
 
 function createTool(): { tool: ListReportTemplatesTool; finder: FakeFinder } {
@@ -116,9 +116,22 @@ describe('ListReportTemplatesTool', () => {
         const { tool } = createTool();
         const result = await invoke(tool);
         expect(result.templates).to.deep.equal([]);
-        expect(result.builtIn).to.deep.equal([
-            { id: 'builtin:ingredients', label: 'Ingredients List (built-in)' },
-            { id: 'builtin:shopping-list', label: 'Shopping List (built-in)' },
+        expect(result.builtIn.slice(0, 2)).to.deep.equal([
+            { id: 'builtin:ingredients', label: 'Ingredients List (built-in)', outputFormat: 'markdown' },
+            { id: 'builtin:shopping-list', label: 'Shopping List (built-in)', outputFormat: 'markdown' },
         ]);
+        expect(result.builtIn.map(template => template.id)).to.deep.equal([
+            'builtin:ingredients', 'builtin:shopping-list', 'builtin:nutrition',
+        ]);
+    });
+
+    it('describes the nutrition built-in and its arguments', async () => {
+        const { tool } = createTool();
+        const nutrition = (await invoke(tool)).builtIn.find(template => template.id === 'builtin:nutrition');
+        expect(nutrition?.label).to.equal('Nutrition (built-in)');
+        expect(nutrition?.outputFormat).to.equal('html');
+        expect(nutrition?.description).to.contain('targets');
+        expect(nutrition?.description).to.contain('limits');
+        expect(nutrition?.description).to.contain('standard');
     });
 });

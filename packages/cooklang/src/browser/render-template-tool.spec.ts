@@ -334,6 +334,131 @@ describe('RenderTemplateTool', () => {
             expect(shown.inlineTemplateContent).to.equal(undefined);
         });
 
+        describe('builtin:nutrition', () => {
+
+            const DIGEST = 'Nutrition report: Cake\nTargets met: 9 of 18.\n';
+
+            function nutritionTool(): ReturnType<typeof createTool> {
+                const created = createTool();
+                created.files.files.set('file:///ws/week.menu', 'menu');
+                created.files.files.set('file:///ws/cake.cook', 'recipe');
+                created.language.response = JSON.stringify({ output: DIGEST });
+                return created;
+            }
+
+            it('renders the text digest and returns it', async () => {
+                const { tool, language, presenter } = nutritionTool();
+                const result = await invoke(tool, { templateUri: 'builtin:nutrition', recipeUri: 'file:///ws/week.menu' });
+                expect(result.output).to.equal(DIGEST);
+                expect(language.calls).to.have.length(1);
+                expect(language.calls[0].template).to.contain('"digest":true');
+                expect(language.calls[0].template).to.contain('"targets":{}');
+                expect(presenter.shown).to.have.length(0);
+            });
+
+            it('writes targets, limits and the standard into the rendered template', async () => {
+                const { tool, language } = nutritionTool();
+                await invoke(tool, {
+                    templateUri: 'builtin:nutrition', recipeUri: 'file:///ws/week.menu',
+                    targets: { kcal: 1800, fiber_g: 30 }, limits: ['kcal'], standard: 'eu',
+                });
+                const template = language.calls[0].template;
+                expect(template).to.contain('"targets":{"kcal":1800,"fiber_g":30}');
+                expect(template).to.contain('"limits":["kcal"]');
+                expect(template).to.contain('"standard":"eu"');
+            });
+
+            it('rejects invalid targets without rendering', async () => {
+                const { tool, language } = nutritionTool();
+                const result = await invoke(tool, {
+                    templateUri: 'builtin:nutrition', recipeUri: 'file:///ws/week.menu', targets: { calories: 1800 },
+                });
+                expect(result.error).to.contain("Unknown target 'calories'");
+                expect(language.calls).to.have.length(0);
+            });
+
+            it('rejects the nutrition arguments with any other template', async () => {
+                const { tool, language } = nutritionTool();
+                const builtIn = await invoke(tool, {
+                    templateUri: 'builtin:shopping-list', recipeUri: 'file:///ws/cake.cook', targets: { kcal: 1800 },
+                });
+                expect(builtIn.error).to.contain('builtin:nutrition');
+                const inline = await invoke(tool, { templateContent: 'x', recipeUri: 'file:///ws/cake.cook', limits: ['kcal'] });
+                expect(inline.error).to.contain('builtin:nutrition');
+                expect(language.calls).to.have.length(0);
+            });
+
+            it('opens the HTML report under the built-in id and says so', async () => {
+                const { tool, presenter } = nutritionTool();
+                const result = await invoke(tool, { templateUri: 'builtin:nutrition', recipeUri: 'file:///ws/week.menu', show: true });
+                const shown = presenter.shown[0];
+                expect(shown.templateId).to.equal('builtin:nutrition');
+                expect(shown.templateLabel).to.equal('Nutrition (built-in)');
+                expect(shown.outputFormat).to.equal('html');
+                expect(shown.inlineTemplateContent).to.equal(undefined);
+                expect(result.output).to.equal('Nutrition report: Cake\nTargets met: 9 of 18.\nThe full report is open in the Report tab.');
+            });
+
+            it('opens the report with the arguments applied', async () => {
+                const { tool, presenter } = nutritionTool();
+                await invoke(tool, {
+                    templateUri: 'builtin:nutrition', recipeUri: 'file:///ws/week.menu', show: true,
+                    targets: { kcal: 1800 }, limits: ['kcal'],
+                });
+                const shown = presenter.shown[0];
+                expect(shown.templateId).to.equal('builtin:nutrition');
+                expect(shown.inlineTemplateContent).to.contain('"targets":{"kcal":1800}');
+                expect(shown.inlineTemplateContent).to.contain('"digest":false');
+            });
+
+            it('keeps the HTML format whatever outputFormat says', async () => {
+                const { tool, presenter } = nutritionTool();
+                await invoke(tool, {
+                    templateUri: 'builtin:nutrition', recipeUri: 'file:///ws/week.menu', show: true, outputFormat: 'markdown',
+                });
+                expect(presenter.shown[0].outputFormat).to.equal('html');
+            });
+
+            it('returns one digest per recipe in a batch', async () => {
+                const { tool, language } = nutritionTool();
+                const result = await invokeBatch(tool, {
+                    templateUri: 'builtin:nutrition', recipeUris: ['file:///ws/cake.cook', 'file:///ws/week.menu'],
+                });
+                expect(result.results?.map(entry => entry.output)).to.deep.equal([DIGEST, DIGEST]);
+                expect(language.calls.every(call => call.template.includes('"digest":true'))).to.equal(true);
+            });
+        });
+
+        describe('access problems', () => {
+
+            it('replaces a sign-in failure with a plain sentence and opens the tab so the user sees the notice', async () => {
+                const { tool, language, files, presenter } = createTool();
+                files.files.set('file:///ws/week.menu', 'menu');
+                language.response = JSON.stringify({ error: 'authentication required: sign in to cook.md' });
+                const result = await invoke(tool, { templateUri: 'builtin:nutrition', recipeUri: 'file:///ws/week.menu', show: true });
+                expect(result.error).to.contain('not signed in');
+                expect(result.error).to.contain('Do not retry');
+                expect(presenter.shown).to.have.length(1);
+            });
+
+            it('replaces a plan failure for an inline template too, without a tab when show is off', async () => {
+                const { tool, language, files, presenter } = createTool();
+                files.files.set('file:///ws/cake.cook', 'recipe');
+                language.response = JSON.stringify({ error: 'subscription required: active plan needed' });
+                const result = await invoke(tool, { templateContent: '{{ macros(ingredients) }}', recipeUri: 'file:///ws/cake.cook' });
+                expect(result.error).to.contain('Cook Basic or Pro');
+                expect(presenter.shown).to.have.length(0);
+            });
+
+            it('replaces it per entry in a batch', async () => {
+                const { tool, language, files } = createTool();
+                files.files.set('file:///ws/cake.cook', 'recipe');
+                language.response = JSON.stringify({ error: 'authentication required: sign in to cook.md' });
+                const result = await invokeBatch(tool, { templateUri: 'builtin:nutrition', recipeUris: ['file:///ws/cake.cook'] });
+                expect(result.results?.[0].error).to.contain('not signed in');
+            });
+        });
+
         it('still opens the inline tab with markdown default for templateContent', async () => {
             const { tool, files, presenter } = createTool();
             files.files.set('file:///ws/cake.cook', 'r');

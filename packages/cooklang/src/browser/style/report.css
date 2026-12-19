@@ -26,6 +26,16 @@
     font-family: var(--theia-code-font-family);
 }
 
+.theia-cooklang-report-notice {
+    padding: 20px;
+    max-width: 34rem;
+}
+
+.theia-cooklang-report-notice p {
+    margin: 0.5em 0 1em;
+    color: var(--theia-descriptionForeground);
+}
+
 .theia-cooklang-report-loading {
     padding: 20px;
     color: var(--theia-descriptionForeground);
