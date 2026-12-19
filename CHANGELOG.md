@@ -13,6 +13,13 @@ Cook Editor is built on [Eclipse Theia](https://theia-ide.org/). For changes
 to the underlying Theia framework, see the
 [Theia changelog](https://github.com/eclipse-theia/theia/blob/master/CHANGELOG.md).
 
+## [0.1.0-alpha.63](https://github.com/cook-md/editor/compare/v0.1.0-alpha.62...v0.1.0-alpha.63) (2026-12-19)
+
+
+### Features
+
+* **reports:** built-in nutrition report ([#340](https://github.com/cook-md/editor/issues/340)) ([b3ecf49](https://github.com/cook-md/editor/commit/b3ecf49cbee74920d80d26c493dc2707fc1d822e))
+
 ## [0.1.0-alpha.62](https://github.com/cook-md/editor/compare/v0.1.0-alpha.61...v0.1.0-alpha.62) (2026-12-03)
 
 
