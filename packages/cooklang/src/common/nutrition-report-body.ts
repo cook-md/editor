@@ -27,9 +27,9 @@
  */
 export const NUTRITION_REPORT_BODY = `{%- set is_plan = plan is defined -%}
 {%- set ings = plan.all_ingredients if is_plan else ingredients -%}
-{#- The nutrition service takes at most 200 lines per request: a longer list is sent in parts and summed here. -#}
+{#- The nutrition service takes at most 500 lines per request: a longer list is sent in parts and summed here. -#}
 {%- set acc = namespace(totals=[], items=[], failures=[], conf=[]) -%}
-{%- for part in (ings | batch(200)) -%}
+{%- for part in (ings | batch(500)) -%}
 {%- set agg = aggregate_nutrition(part) -%}
 {%- set acc.totals = acc.totals + [agg.totals] -%}
 {%- set acc.items = acc.items + (agg["items"] | list) -%}

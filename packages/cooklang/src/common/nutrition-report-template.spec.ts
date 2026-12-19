@@ -82,7 +82,7 @@ describe('nutrition report template', () => {
     });
 
     it('keeps the body free of anything a template literal would change', () => {
-        expect(NUTRITION_REPORT_BODY).to.contain('{%- for part in (ings | batch(200)) -%}');
+        expect(NUTRITION_REPORT_BODY).to.contain('{%- for part in (ings | batch(500)) -%}');
         expect(NUTRITION_REPORT_BODY).to.contain('{%- if spec.digest is defined and spec.digest -%}');
         expect(NUTRITION_REPORT_BODY.trimEnd().endsWith('{%- endif -%}')).to.equal(true);
     });
