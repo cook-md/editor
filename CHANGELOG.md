@@ -13,6 +13,13 @@ Cook Editor is built on [Eclipse Theia](https://theia-ide.org/). For changes
 to the underlying Theia framework, see the
 [Theia changelog](https://github.com/eclipse-theia/theia/blob/master/CHANGELOG.md).
 
+## [0.1.0-alpha.64](https://github.com/cook-md/editor/compare/v0.1.0-alpha.63...v0.1.0-alpha.64) (2026-12-23)
+
+
+### Bug Fixes
+
+* **reports:** list foods without a weight apart from unknown ones ([#344](https://github.com/cook-md/editor/issues/344)) ([72b582b](https://github.com/cook-md/editor/commit/72b582b93a4ea3bf8d3ba10536ff0fffae93a75a))
+
 ## [0.1.0-alpha.63](https://github.com/cook-md/editor/compare/v0.1.0-alpha.62...v0.1.0-alpha.63) (2026-12-19)
 
 
