@@ -117,8 +117,16 @@ export const NUTRITION_REPORT_BODY = `{%- set is_plan = plan is defined -%}
 {%- endif -%}
 {%- if hit.value -%}{%- set ph.names = ph.names + [item.ingredient] -%}{%- endif -%}
 {%- endfor -%}
-{%- set failed_names = acc.failures | map(attribute="ingredient") | list -%}
-{%- set unmatched = (failed_names + ph.names) | unique | list -%}
+{%- set failed = namespace(unknown=[], unweighed=[]) -%}
+{%- for failure in acc.failures -%}
+{%- if failure.error is defined and failure.error and failure.error.code in ["unit_required", "unknown_unit", "density_unavailable"] -%}
+{%- set failed.unweighed = failed.unweighed + [failure.ingredient] -%}
+{%- else -%}
+{%- set failed.unknown = failed.unknown + [failure.ingredient] -%}
+{%- endif -%}
+{%- endfor -%}
+{%- set unmatched = (failed.unknown + ph.names) | unique | list -%}
+{%- set unweighed = failed.unweighed | unique | list -%}
 {%- set matched = (acc.items | length) - (ph.names | length) -%}
 {%- set total = (acc.items | length) + (acc.failures | length) -%}
 {%- set missing = (plan.missing_recipes | map(attribute="name") | list) if is_plan else [] -%}
@@ -150,6 +158,8 @@ Ingredients matched: {{ matched }} of {{ total }} ({{ confidence }}).
 {% endif -%}
 {%- endfor -%}
 {%- if (unmatched | length) > 0 %}Not matched: {{ unmatched | join(", ") }}
+{% endif -%}
+{%- if (unweighed | length) > 0 %}Found, but the amount has no weight (write it in grams): {{ unweighed | join(", ") }}
 {% endif -%}
 {%- if (missing | length) > 0 %}Recipes not found: {{ missing | join(", ") }}
 {% endif -%}
@@ -246,12 +256,16 @@ Average per person per day · {{ days }} day{{ "s" if days != 1 else "" }} · {{
 <h2>Could not check</h2>
 {%- if total == 0 and (missing | length) == 0 %}
 <p class="muted">Nothing to check: no ingredients with @ were found.</p>
-{%- elif (unmatched | length) == 0 and (missing | length) == 0 %}
+{%- elif (unmatched | length) == 0 and (unweighed | length) == 0 and (missing | length) == 0 %}
 <p class="muted">Everything was matched.</p>
 {%- else %}
 {%- if (unmatched | length) > 0 %}
 <p>Ingredients the nutrition service could not match:</p>
 <ul>{% for name in unmatched %}<li>{{ name | escape }}</li>{% endfor %}</ul>
+{%- endif %}
+{%- if (unweighed | length) > 0 %}
+<p>Found, but the amount has no weight. Write it in grams to count it:</p>
+<ul>{% for name in unweighed %}<li>{{ name | escape }}</li>{% endfor %}</ul>
 {%- endif %}
 {%- if (missing | length) > 0 %}
 <p>Recipes referenced by the plan but not found:</p>

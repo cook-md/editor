@@ -87,6 +87,13 @@ describe('nutrition report template', () => {
         expect(NUTRITION_REPORT_BODY.trimEnd().endsWith('{%- endif -%}')).to.equal(true);
     });
 
+    it('lists a food that was found but could not be weighed apart from the unknown ones', () => {
+        expect(NUTRITION_REPORT_BODY).to.contain('failure.error.code in ["unit_required", "unknown_unit", "density_unavailable"]');
+        expect(NUTRITION_REPORT_BODY).to.contain('Not matched: {{ unmatched | join(", ") }}');
+        expect(NUTRITION_REPORT_BODY).to.contain('Found, but the amount has no weight (write it in grams): {{ unweighed | join(", ") }}');
+        expect(NUTRITION_REPORT_BODY).to.contain('{% for name in unweighed %}');
+    });
+
     describe('parseNutritionReportArgs', () => {
 
         it('returns no arguments for an empty object', () => {
