@@ -1182,13 +1182,12 @@ pub fn on_sync_status_changed(callback: napi::JsFunction) -> napi::Result<()> {
 pub fn napi_parse_shopping_list(text: String) -> napi::Result<String> {
     let list = shopping_list::parse_list(&text)
         .map_err(|e| napi::Error::from_reason(format!("parse_shopping_list: {e}")))?;
-    serde_json::to_string(&list)
-        .map_err(|e| napi::Error::from_reason(e.to_string()))
+    shopping_list::list_to_json(&list).map_err(napi::Error::from_reason)
 }
 
 #[napi(js_name = "writeShoppingList")]
 pub fn napi_write_shopping_list(json: String) -> napi::Result<String> {
-    let list: cooklang::shopping_list::ShoppingList = serde_json::from_str(&json)
+    let list = shopping_list::list_from_json(&json)
         .map_err(|e| napi::Error::from_reason(format!("writeShoppingList parse json: {e}")))?;
     shopping_list::write_list(&list)
         .map_err(|e| napi::Error::from_reason(format!("writeShoppingList: {e}")))
@@ -1253,6 +1252,26 @@ pub fn napi_find_recipe_path(base_dir: String, name: String) -> napi::Result<Opt
     }
 }
 
+/// Step images as `{ section: { step: path } }` with zero-indexed keys.
+/// `Recipe.N.ext` belongs to section 0, which `Recipe.1.N.ext` shares; the
+/// section's own image wins when both exist for a step.
+fn step_images_json(images: &cooklang_find::StepImageCollection) -> serde_json::Value {
+    let mut sections: std::collections::BTreeMap<usize, std::collections::BTreeMap<usize, &str>> =
+        std::collections::BTreeMap::new();
+    let linear = images.linear.iter().map(|(step, path)| (1, step, path));
+    let sectioned = images
+        .sectioned
+        .iter()
+        .flat_map(|(section, steps)| steps.iter().map(move |(step, path)| (*section, step, path)));
+    for (section, step, path) in linear.chain(sectioned) {
+        // File names count from one; a zero would name no step at all.
+        if let (Some(section), Some(step)) = (section.checked_sub(1), step.checked_sub(1)) {
+            sections.entry(section).or_default().insert(step, path);
+        }
+    }
+    serde_json::json!(sections)
+}
+
 /// Title and step images for the recipe at `recipe_path`, discovered with
 /// `cooklang-find`'s naming rules (the same ones CookCLI's web server uses).
 ///
@@ -1267,7 +1286,7 @@ pub fn napi_recipe_images(recipe_path: String) -> napi::Result<String> {
         .map_err(|e| napi::Error::from_reason(format!("recipeImages: {e}")))?;
     let payload = serde_json::json!({
         "title": entry.title_image(),
-        "steps": entry.step_images().images,
+        "steps": step_images_json(entry.step_images()),
     });
     serde_json::to_string(&payload)
         .map_err(|e| napi::Error::from_reason(format!("recipeImages serialize: {e}")))
@@ -1284,7 +1303,7 @@ pub fn napi_recipe_images_from_content(content: String) -> napi::Result<String> 
         .map_err(|e| napi::Error::from_reason(format!("recipeImagesFromContent: {e}")))?;
     let payload = serde_json::json!({
         "title": entry.title_image(),
-        "steps": entry.step_images().images,
+        "steps": step_images_json(entry.step_images()),
     });
     serde_json::to_string(&payload)
         .map_err(|e| napi::Error::from_reason(format!("recipeImagesFromContent serialize: {e}")))
@@ -2802,6 +2821,16 @@ mod recipe_images_tests {
         let json = napi_recipe_images(path).unwrap();
         let value: serde_json::Value = serde_json::from_str(&json).unwrap();
         assert!(value["steps"]["1"]["3"].as_str().unwrap().ends_with("Pancakes.2.4.jpg"));
+    }
+
+    #[test]
+    fn a_section_image_wins_over_a_linear_one_for_the_same_step() {
+        let (_dir, path) =
+            fixture("overlap", &["Pancakes.1.jpg", "Pancakes.2.jpg", "Pancakes.1.1.jpg"]);
+        let json = napi_recipe_images(path).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(value["steps"]["0"]["0"].as_str().unwrap().ends_with("Pancakes.1.1.jpg"));
+        assert!(value["steps"]["0"]["1"].as_str().unwrap().ends_with("Pancakes.2.jpg"));
     }
 
     // `cooklang-find` checks metadata before sibling files, so a recipe's own

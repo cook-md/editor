@@ -13,7 +13,9 @@
 
 //! Pure helpers around cooklang::shopping_list. No NAPI, no filesystem.
 
-use cooklang::shopping_list::{self, CheckEntry, ShoppingList};
+use cooklang::shopping_list::{self, CheckEntry, IngredientItem, ShoppingList, ShoppingListItem};
+use cooklang::Quantity;
+use serde_json::Value;
 use std::collections::HashSet;
 
 /// Parse `.shopping-list` text → `ShoppingList`.
@@ -26,6 +28,60 @@ pub fn write_list(list: &ShoppingList) -> Result<String, String> {
     let mut buf = Vec::new();
     shopping_list::write(list, &mut buf).map_err(|e| e.to_string())?;
     String::from_utf8(buf).map_err(|e| e.to_string())
+}
+
+/// The list as the JSON the TypeScript side reads: serde's shape, but with each
+/// quantity as its text in the file (`2%l`), which is what the plugin API has
+/// always handed out. cooklang itself serializes a structured quantity.
+pub fn list_to_json(list: &ShoppingList) -> Result<String, String> {
+    let mut json = serde_json::to_value(list).map_err(|e| e.to_string())?;
+    map_quantities(&mut json["items"], &|quantity| {
+        let quantity: Quantity = serde_json::from_value(quantity).map_err(|e| e.to_string())?;
+        Ok(quantity.to_cooklang().into())
+    })?;
+    Ok(json.to_string())
+}
+
+/// The reverse of [`list_to_json`].
+pub fn list_from_json(json: &str) -> Result<ShoppingList, String> {
+    let mut json: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
+    map_quantities(&mut json["items"], &|quantity| {
+        let text = quantity.as_str().ok_or("quantity must be a string or null")?;
+        serde_json::to_value(parse_quantity(text)).map_err(|e| e.to_string())
+    })?;
+    serde_json::from_value(json).map_err(|e| e.to_string())
+}
+
+/// Replace every non-null ingredient quantity in a JSON item list, at any depth.
+fn map_quantities(
+    items: &mut Value,
+    convert: &dyn Fn(Value) -> Result<Value, String>,
+) -> Result<(), String> {
+    for item in items.as_array_mut().into_iter().flatten() {
+        if let Some(quantity) = item.pointer_mut("/Ingredient/quantity") {
+            if !quantity.is_null() {
+                *quantity = convert(quantity.take())?;
+            }
+        }
+        if let Some(children) = item.pointer_mut("/Recipe/children") {
+            map_quantities(children, convert)?;
+        }
+    }
+    Ok(())
+}
+
+/// Read quantity text by the rules of the file itself. Text those rules cannot
+/// hold on one line is kept as plain text.
+fn parse_quantity(text: &str) -> Quantity {
+    let line = shopping_list::parse(&format!("x{{{text}}}")).ok();
+    match line.as_ref().map(|list| list.items.as_slice()) {
+        Some([ShoppingListItem::Ingredient(IngredientItem { name, quantity: Some(quantity), .. })])
+            if name == "x" =>
+        {
+            quantity.clone()
+        }
+        _ => Quantity::new(text.to_string().into(), None),
+    }
 }
 
 /// Parse `.shopping-checked` text → list of log entries.
@@ -48,7 +104,6 @@ pub fn checked_set_from_log(entries: &[CheckEntry]) -> HashSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cooklang::shopping_list::ShoppingListItem;
 
     #[test]
     fn round_trips_single_ingredient() {
@@ -104,8 +159,8 @@ mod tests {
     fn round_trips_free_hand_lines_through_json() {
         let through_json = |text: &str| -> String {
             let list = parse_list(text).expect("parse");
-            let json = serde_json::to_string(&list).expect("to json");
-            let back: ShoppingList = serde_json::from_str(&json).expect("from json");
+            let json = list_to_json(&list).expect("to json");
+            let back = list_from_json(&json).expect("from json");
             write_list(&back).expect("write")
         };
         // The example from cook-md/editor#276.
@@ -114,6 +169,27 @@ mod tests {
 
         let text = "./Dinner/Pasta{2}\nmilk{2%l}\nlemons{3}\nbread\n./Plans/Week.menu\n  ? salt{a pinch}\n  ? ./Sides/Bread{0.5}\n  ./Dinner/Soup\n  olive oil{200%ml}\n";
         assert_eq!(through_json(text), text);
+    }
+
+    /// TypeScript and plugins read a quantity as the text between the braces.
+    #[test]
+    fn json_quantities_are_text() {
+        let list = parse_list("milk{2%l}\nbread\n./Soup\n  ? salt{a pinch}\n  garlic{1-2%cloves}\n")
+            .expect("parse");
+        let json: serde_json::Value =
+            serde_json::from_str(&list_to_json(&list).expect("to json")).expect("valid json");
+        let items = &json["items"];
+        assert_eq!(items[0]["Ingredient"]["quantity"], "2%l");
+        assert!(items[1]["Ingredient"]["quantity"].is_null());
+        let children = &items[2]["Recipe"]["children"];
+        assert_eq!(children[0]["Ingredient"]["quantity"], "a pinch");
+        assert_eq!(children[1]["Ingredient"]["quantity"], "1-2%cloves");
+    }
+
+    #[test]
+    fn json_without_a_quantity_key_is_accepted() {
+        let list = list_from_json(r#"{"items":[{"Ingredient":{"name":"bread"}}]}"#).expect("from json");
+        assert_eq!(write_list(&list).expect("write"), "bread\n");
     }
 
     #[test]
@@ -218,7 +294,6 @@ mod compact_tests {
 #[cfg(test)]
 mod free_hand_name_tests {
     use super::*;
-    use cooklang::shopping_list::{IngredientItem, ShoppingListItem};
 
     #[test]
     fn accepted_free_hand_names_round_trip() {
@@ -232,7 +307,7 @@ mod free_hand_name_tests {
             let list = ShoppingList {
                 items: vec![ShoppingListItem::Ingredient(IngredientItem {
                     name: name.into(),
-                    quantity: quantity.map(Into::into),
+                    quantity: quantity.map(parse_quantity),
                     optional: false,
                 })],
             };
