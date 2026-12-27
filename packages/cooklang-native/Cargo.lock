@@ -393,9 +393,9 @@ dependencies = [
 
 [[package]]
 name = "cooklang-reports-nutrition"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "01d149df678c9d96e9a68d5d69cb0bce1085f8fca143181ca48fe772a74db9ec"
+checksum = "67876995c8c2476c67a0974bafa7f48654f40e0e2487ac2f49e2dd0dac61ce3c"
 dependencies = [
  "cooklang",
  "cooklang-reports",
@@ -440,9 +440,9 @@ dependencies = [
 
 [[package]]
 name = "cookmd-nutrition-client"
-version = "0.1.2"
+version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd3fec1123ac42d944fd4590525026149824dccbe58f7b57c012e465e2c50281"
+checksum = "517714514736da7ac0287da9d01470c9947e2f80ce25b23cc0713cc6c5b99c33"
 dependencies = [
  "reqwest",
  "serde",

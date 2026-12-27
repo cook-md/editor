@@ -23,11 +23,11 @@ import { MonacoWorkspace } from '@theia/monaco/lib/browser/monaco-workspace';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import URI from '@theia/core/lib/common/uri';
 import * as React from '@theia/core/shared/react';
-import * as DOMPurify from '@theia/core/shared/dompurify';
 import { CooklangLanguageService, COOKLANG_LANGUAGE_ID, ReportAccessProblem, ReportOutputFormat, ReportTemplates, reportAccessProblem } from '../common';
 import { ReportConfigService } from './report-config-service';
 import { ReportWidgetOptions, createReportWidgetId } from './report-widget-types';
 import { buildReportExportDocument } from './report-export-document';
+import { sanitizeReportHtml } from './report-html';
 import { MermaidRenderer, themeTypeToMermaidTheme } from './mermaid-renderer';
 import { MermaidMarkdown } from './report-markdown';
 import { CooklangOutletService } from './cooklang-outlet-service';
@@ -298,7 +298,7 @@ export class ReportWidget extends ReactWidget implements Navigatable {
                     <div
                         className='theia-cooklang-report-content'
                         // eslint-disable-next-line react/no-danger
-                        dangerouslySetInnerHTML={{ __html: DOMPurify.sanitize(this.output) }}
+                        dangerouslySetInnerHTML={{ __html: sanitizeReportHtml(this.output) }}
                     />
                 );
             case 'text':
