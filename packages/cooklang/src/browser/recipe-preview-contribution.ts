@@ -31,8 +31,7 @@ import { PreviewTabManager } from './preview-tab-manager';
 import { RecipeNavigator } from './recipe-navigator';
 import {
     RecipePreviewWidget,
-    RECIPE_PREVIEW_WIDGET_ID,
-    createRecipePreviewWidgetId
+    RECIPE_PREVIEW_WIDGET_ID
 } from './recipe-preview-widget';
 
 // ---------------------------------------------------------------------------
@@ -112,7 +111,7 @@ export class RecipePreviewContribution implements CommandContribution, Keybindin
     }
 
     async open(uri: URI, options?: OpenerOptions): Promise<RecipePreviewWidget> {
-        const created = this.widgetManager.tryGetWidget(createRecipePreviewWidgetId(uri)) === undefined;
+        const created = this.widgetManager.tryGetWidget(RECIPE_PREVIEW_WIDGET_ID, this.createWidgetOptions(uri)) === undefined;
         const preview = await this.getOrCreatePreview(uri);
         if (!preview.isAttached) {
             await this.shell.addWidget(preview, this.previewTabs.placement());
@@ -344,14 +343,16 @@ export class RecipePreviewContribution implements CommandContribution, Keybindin
      * Returns an existing preview widget for `uri` if one is already open,
      * otherwise creates a new one via the widget factory.
      */
-    protected async getOrCreatePreview(uri: URI): Promise<RecipePreviewWidget> {
-        const widgetId = createRecipePreviewWidgetId(uri);
-        const existing = this.widgetManager.tryGetWidget<RecipePreviewWidget>(widgetId);
-        if (existing) {
-            return existing;
-        }
+    protected getOrCreatePreview(uri: URI): Promise<RecipePreviewWidget> {
+        return this.widgetManager.getOrCreateWidget<RecipePreviewWidget>(RECIPE_PREVIEW_WIDGET_ID, this.createWidgetOptions(uri));
+    }
+
+    /**
+     * The options that identify the preview for `uri`: the widget manager only
+     * finds an open preview by the options it was created with.
+     */
+    protected createWidgetOptions(uri: URI): NavigatableWidgetOptions {
         // Theia only moves a tab along with a renamed file if its options say `navigatable`.
-        const options: NavigatableWidgetOptions = { kind: 'navigatable', uri: uri.toString() };
-        return this.widgetManager.getOrCreateWidget<RecipePreviewWidget>(RECIPE_PREVIEW_WIDGET_ID, options);
+        return { kind: 'navigatable', uri: uri.toString() };
     }
 }
