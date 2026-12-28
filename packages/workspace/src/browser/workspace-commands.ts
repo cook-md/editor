@@ -37,6 +37,7 @@ import { WorkspaceInputDialog } from './workspace-input-dialog';
 import { Emitter, EOL, Event, OS } from '@theia/core/lib/common';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import { FileStat } from '@theia/filesystem/lib/common/files';
+import { escapeMarkdownSyntaxTokens } from '@theia/core/lib/common/markdown-rendering/markdown-string';
 import { nls } from '@theia/core/lib/common/nls';
 import { ClipboardService } from '@theia/core/lib/browser/clipboard-service';
 
@@ -250,9 +251,10 @@ export class WorkspaceCommandContribution implements CommandContribution {
                     dialog.open().then(async name => {
                         if (name) {
                             const fileUri = parentUri.resolve(name);
-                            await this.fileService.create(fileUri);
-                            this.fireCreateNewFile({ parent: parentUri, uri: fileUri });
-                            open(this.openerService, fileUri);
+                            if (await this.tryCreate(name, () => this.fileService.create(fileUri))) {
+                                this.fireCreateNewFile({ parent: parentUri, uri: fileUri });
+                                open(this.openerService, fileUri);
+                            }
                         }
                     });
                 }
@@ -275,8 +277,9 @@ export class WorkspaceCommandContribution implements CommandContribution {
                     dialog.open().then(async name => {
                         if (name) {
                             const folderUri = parentUri.resolve(name);
-                            await this.fileService.createFolder(folderUri);
-                            this.fireCreateNewFile({ parent: parentUri, uri: folderUri });
+                            if (await this.tryCreate(name, () => this.fileService.createFolder(folderUri))) {
+                                this.fireCreateNewFile({ parent: parentUri, uri: folderUri });
+                            }
                         }
                     });
                 }
@@ -371,6 +374,26 @@ export class WorkspaceCommandContribution implements CommandContribution {
 
     protected newWorkspaceRootUriAwareCommandHandler(handler: UriCommandHandler<URI>): WorkspaceRootUriAwareCommandHandler {
         return new WorkspaceRootUriAwareCommandHandler(this.workspaceService, this.selectionService, handler);
+    }
+
+    /**
+     * Run `create` and tell the user if it fails, e.g. because the folder is not writable.
+     *
+     * @param name the name of the file or folder being created.
+     * @returns whether it was created.
+     */
+    protected async tryCreate(name: string, create: () => Promise<unknown>): Promise<boolean> {
+        try {
+            await create();
+            return true;
+        } catch (e) {
+            console.warn(`Could not create '${name}':`, e);
+            // Notifications render markdown, so names and paths have to be kept literal.
+            const [safeName, reason] = [name, e instanceof Error ? e.message : String(e)]
+                .map(text => escapeMarkdownSyntaxTokens(text).replace(/</g, '\\<'));
+            this.messageService.error(nls.localize('theia/workspace/couldNotCreate', 'Could not create {0}: {1}', safeName, reason));
+            return false;
+        }
     }
 
     protected async validateFileRename(oldName: string, newName: string, parent: FileStat): Promise<string> {

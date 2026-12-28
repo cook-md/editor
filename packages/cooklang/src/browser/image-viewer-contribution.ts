@@ -12,7 +12,7 @@
 // *****************************************************************************
 
 import { injectable } from '@theia/core/shared/inversify';
-import { WidgetOpenHandler } from '@theia/core/lib/browser/widget-open-handler';
+import { NavigatableWidgetOpenHandler } from '@theia/core/lib/browser/navigatable';
 import { nls } from '@theia/core/lib/common/nls';
 import URI from '@theia/core/lib/common/uri';
 import { IMAGE_VIEWER_WIDGET_ID, ImageViewerWidget, imageMimeType } from './image-viewer-widget';
@@ -24,7 +24,7 @@ import { IMAGE_VIEWER_WIDGET_ID, ImageViewerWidget, imageMimeType } from './imag
  * image is never text, whatever the explorer's single-click preview mode says.
  */
 @injectable()
-export class ImageViewerContribution extends WidgetOpenHandler<ImageViewerWidget> {
+export class ImageViewerContribution extends NavigatableWidgetOpenHandler<ImageViewerWidget> {
 
     static readonly PRIORITY = 300;
 
@@ -33,9 +33,5 @@ export class ImageViewerContribution extends WidgetOpenHandler<ImageViewerWidget
 
     canHandle(uri: URI): number {
         return uri.scheme === 'file' && imageMimeType(uri) !== undefined ? ImageViewerContribution.PRIORITY : 0;
-    }
-
-    protected createWidgetOptions(uri: URI): { uri: string } {
-        return { uri: uri.toString() };
     }
 }

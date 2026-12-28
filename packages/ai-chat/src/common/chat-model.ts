@@ -2316,6 +2316,10 @@ export class ToolCallChatResponseContentImpl implements ToolCallChatResponseCont
                 this._confirmationResolver = resolve;
                 this._confirmationRejecter = reject;
             });
+            // A request can be canceled while nobody waits for this confirmation.
+            // That is no error, so don't let it surface as an unhandled rejection;
+            // whoever does wait still gets the rejection.
+            this._confirmed.catch(() => { });
         }
         return this._confirmed;
     }

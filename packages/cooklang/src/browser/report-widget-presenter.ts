@@ -13,6 +13,7 @@
 
 import { injectable, inject } from '@theia/core/shared/inversify';
 import { ApplicationShell, WidgetManager } from '@theia/core/lib/browser';
+import { NavigatableWidgetOptions } from '@theia/core/lib/browser/navigatable-types';
 import URI from '@theia/core/lib/common/uri';
 import { ReportPresenter } from './report-presenter';
 import { ReportWidgetOptions, REPORT_WIDGET_ID, createReportWidgetId } from './report-widget-types';
@@ -49,6 +50,8 @@ export class ReportWidgetPresenter implements ReportPresenter {
             existing.setOptions(options);
             return existing;
         }
-        return this.widgetManager.getOrCreateWidget<ReportWidget>(REPORT_WIDGET_ID, options);
+        // Theia only moves a tab along with a renamed file if its options say `navigatable`.
+        const navigatable: ReportWidgetOptions & NavigatableWidgetOptions = { ...options, kind: 'navigatable' };
+        return this.widgetManager.getOrCreateWidget<ReportWidget>(REPORT_WIDGET_ID, navigatable);
     }
 }

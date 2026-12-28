@@ -41,6 +41,6 @@ describe('ImageViewerContribution', () => {
     });
 
     it('opens one viewer per file', () => {
-        expect(contribution['createWidgetOptions'](new URI('file:///r/photo.jpg'))).to.deep.equal({ uri: 'file:///r/photo.jpg' });
+        expect(contribution['createWidgetOptions'](new URI('file:///r/photo.jpg'))).to.deep.equal({ kind: 'navigatable', uri: 'file:///r/photo.jpg' });
     });
 });

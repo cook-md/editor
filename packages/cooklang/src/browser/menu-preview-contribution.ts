@@ -17,7 +17,7 @@ import { MenuModelRegistry, MenuContribution } from '@theia/core/lib/common/menu
 import { KeybindingContribution, KeybindingRegistry } from '@theia/core/lib/browser/keybinding';
 import { ApplicationShell, WidgetManager } from '@theia/core/lib/browser';
 import { TabBarToolbarContribution, TabBarToolbarRegistry } from '@theia/core/lib/browser/shell/tab-bar-toolbar';
-import { NavigatableWidget } from '@theia/core/lib/browser/navigatable-types';
+import { NavigatableWidget, NavigatableWidgetOptions } from '@theia/core/lib/browser/navigatable-types';
 import { EditorManager } from '@theia/editor/lib/browser';
 import { NavigatorContextMenu } from '@theia/navigator/lib/browser/navigator-contribution';
 import URI from '@theia/core/lib/common/uri';
@@ -27,6 +27,7 @@ import { UriAwareCommandHandler } from '@theia/core/lib/common/uri-command-handl
 import { COOKLANG_LANGUAGE_ID, CooklangUri } from '../common';
 import { EmptyFileDetector } from './empty-file-detector';
 import { PreviewTabManager } from './preview-tab-manager';
+import { RecipeNavigator } from './recipe-navigator';
 import {
     MenuPreviewWidget,
     MENU_PREVIEW_WIDGET_ID,
@@ -80,6 +81,9 @@ export class MenuPreviewContribution implements CommandContribution, KeybindingC
     @inject(PreviewTabManager)
     protected readonly previewTabs: PreviewTabManager;
 
+    @inject(RecipeNavigator)
+    protected readonly recipeNavigator: RecipeNavigator;
+
     readonly id = 'cooklang-menu-preview-open-handler';
     readonly label = 'Cooklang: Menu Preview';
 
@@ -116,7 +120,7 @@ export class MenuPreviewContribution implements CommandContribution, KeybindingC
         });
         commands.registerCommand(CooklangMenuPreviewCommands.OPEN_MENU_SOURCE,
             UriAwareCommandHandler.MonoSelect(this.selectionService, {
-                execute: uri => this.editorManager.open(uri),
+                execute: uri => this.recipeNavigator.openSource(uri),
                 isEnabled: uri => CooklangUri.isMenu(uri),
             })
         );
@@ -228,7 +232,7 @@ export class MenuPreviewContribution implements CommandContribution, KeybindingC
         if (target instanceof MenuPreviewWidget) {
             const resourceUri = target.getResourceUri();
             if (resourceUri) {
-                await this.editorManager.open(resourceUri);
+                await this.recipeNavigator.openSource(resourceUri);
             }
             return;
         }
@@ -297,9 +301,8 @@ export class MenuPreviewContribution implements CommandContribution, KeybindingC
         if (existing) {
             return existing;
         }
-        return this.widgetManager.getOrCreateWidget<MenuPreviewWidget>(
-            MENU_PREVIEW_WIDGET_ID,
-            { uri: uri.toString() }
-        );
+        // Theia only moves a tab along with a renamed file if its options say `navigatable`.
+        const options: NavigatableWidgetOptions = { kind: 'navigatable', uri: uri.toString() };
+        return this.widgetManager.getOrCreateWidget<MenuPreviewWidget>(MENU_PREVIEW_WIDGET_ID, options);
     }
 }

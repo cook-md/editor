@@ -17,7 +17,7 @@ import { MenuModelRegistry, MenuContribution } from '@theia/core/lib/common/menu
 import { KeybindingContribution, KeybindingRegistry } from '@theia/core/lib/browser/keybinding';
 import { ApplicationShell, WidgetManager } from '@theia/core/lib/browser';
 import { TabBarToolbarContribution, TabBarToolbarRegistry } from '@theia/core/lib/browser/shell/tab-bar-toolbar';
-import { NavigatableWidget } from '@theia/core/lib/browser/navigatable-types';
+import { NavigatableWidget, NavigatableWidgetOptions } from '@theia/core/lib/browser/navigatable-types';
 import { EditorManager } from '@theia/editor/lib/browser';
 import { NavigatorContextMenu } from '@theia/navigator/lib/browser/navigator-contribution';
 import URI from '@theia/core/lib/common/uri';
@@ -350,9 +350,8 @@ export class RecipePreviewContribution implements CommandContribution, Keybindin
         if (existing) {
             return existing;
         }
-        return this.widgetManager.getOrCreateWidget<RecipePreviewWidget>(
-            RECIPE_PREVIEW_WIDGET_ID,
-            { uri: uri.toString() }
-        );
+        // Theia only moves a tab along with a renamed file if its options say `navigatable`.
+        const options: NavigatableWidgetOptions = { kind: 'navigatable', uri: uri.toString() };
+        return this.widgetManager.getOrCreateWidget<RecipePreviewWidget>(RECIPE_PREVIEW_WIDGET_ID, options);
     }
 }

@@ -57,6 +57,49 @@ describe('scrubEvent', () => {
             });
             expect(event.exception!.values![0].value).to.equal('copy ~/a.cook to ~/b.cook');
         });
+
+        // Sentry EDITOR-2H: breadcrumbs carry URLs, which never spell the home
+        // directory the way `os.homedir()` does on Windows.
+        describe('in every spelling a path can take', () => {
+
+            const scrubText = (homeDir: string, text: string): string =>
+                scrubEvent({ breadcrumbs: [{ data: { url: text } }] }, { homeDir }).breadcrumbs![0].data!.url as string;
+
+            const WINDOWS_HOME = 'C:\\Users\\Jane Doe';
+
+            for (const [text, expected] of [
+                ['C:\\Users\\Jane Doe\\a.cook', '~\\a.cook'],
+                ['c:\\users\\jane doe\\a.cook', '~\\a.cook'],
+                ['C:\\\\Users\\\\Jane Doe\\\\a.cook', '~\\\\a.cook'],
+                ['C:/Users/Jane Doe/a.cook', '~/a.cook'],
+                ['file:///C:/Users/Jane%20Doe/AppData/report.html', 'file://~/AppData/report.html'],
+                ['file:///c%3A/Users/Jane%20Doe/a.cook', 'file://~/a.cook'],
+                ['app:///index.html?port=1#/c:/Users/Jane Doe/r', 'app:///index.html?port=1#~/r'],
+            ]) {
+                it(`rewrites ${text}`, () => {
+                    expect(scrubText(WINDOWS_HOME, text)).to.equal(expected);
+                });
+            }
+
+            it('rewrites a percent-encoded home directory', () => {
+                expect(scrubText('/Users/Zoë (home)', 'file:///Users/Zo%C3%AB%20%28home%29/a.cook')).to.equal('file://~/a.cook');
+                expect(scrubText('/Users/Zoë (home)', 'file:///Users/Zo%c3%ab%20(home)/a.cook')).to.equal('file://~/a.cook');
+            });
+
+            it('leaves paths outside the home directory alone', () => {
+                expect(scrubText(WINDOWS_HOME, 'file:///d%3A/Recipes/a.cook')).to.equal('file:///d%3A/Recipes/a.cook');
+            });
+
+            it('rewrites nothing when the home directory is a file system root', () => {
+                expect(scrubText('/', '/opt/recipes/a.cook')).to.equal('/opt/recipes/a.cook');
+                expect(scrubText('', '/opt/recipes/a.cook')).to.equal('/opt/recipes/a.cook');
+            });
+        });
+    });
+
+    // The Node SDK sets it to `os.hostname()`, which often names its owner.
+    it('drops the host name', () => {
+        expect(scrub({ server_name: 'janes-laptop' }).server_name).to.be.undefined;
     });
 
     describe('secret redaction', () => {
