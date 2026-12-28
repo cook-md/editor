@@ -130,7 +130,9 @@ export const NUTRITION_REPORT_BODY = `{%- set is_plan = plan is defined -%}
 {%- set matched = (acc.items | length) - (ph.names | length) -%}
 {%- set total = (acc.items | length) + (acc.failures | length) -%}
 {%- set missing = (plan.missing_recipes | map(attribute="name") | list) if is_plan else [] -%}
-{%- set withheld = total == 0 or (matched / total) < 0.7 or (missing | length) > 0 or ns.counted == 0 -%}
+{#- Asked for by servings, but with no servings number: the whole recipe is counted for each serving. -#}
+{%- set no_servings = plan.recipes_without_servings if (is_plan and plan.recipes_without_servings is defined) else [] -%}
+{%- set withheld = total == 0 or (matched / total) < 0.7 or (missing | length) > 0 or (no_servings | length) > 0 or ns.counted == 0 -%}
 {%- set unit_label = "per day" if is_plan else ("per serving" if servings_known else "whole recipe") -%}
 {%- set title = (metadata.title if (metadata is defined and metadata.title is defined and metadata.title) else ("Meal plan" if is_plan else "Recipe")) -%}
 {%- if spec.digest is defined and spec.digest -%}
@@ -143,7 +145,7 @@ Per serving ({{ people }} serving{{ "s" if people != 1 else "" }}), compared wit
 Whole recipe (no servings number in frontmatter), compared with one meal (1/{{ spec.mealsPerDay }} of a day).
 {%- endif %} {{ spec.standard | upper }} daily values, tolerance ±{{ spec.tol }} %.
 {% if withheld -%}
-Verdict withheld: {% if (missing | length) > 0 %}{{ missing | length }} referenced recipe{{ "s" if (missing | length) != 1 else "" }} could not be found, so the figures undercount{% elif total == 0 %}no ingredients could be evaluated{% elif ns.counted == 0 %}no check has a daily value in this standard{% else %}only {{ matched }} of {{ total }} ingredients matched the nutrition database{% endif %}. The figures are for reference.
+Verdict withheld: {% if (missing | length) > 0 %}{{ missing | length }} referenced recipe{{ "s" if (missing | length) != 1 else "" }} could not be found, so the figures undercount{% elif total == 0 %}no ingredients could be evaluated{% elif (no_servings | length) > 0 %}these recipes have no servings number, so each serving counts as the whole recipe and the figures are too high: {{ no_servings | join(", ") }}. Add servings to their frontmatter{% elif ns.counted == 0 %}no check has a daily value in this standard{% else %}only {{ matched }} of {{ total }} ingredients matched the nutrition database{% endif %}. The figures are for reference.
 {%- else -%}
 Targets met: {{ ns.met }} of {{ ns.counted }}.
 {%- endif %}
@@ -200,6 +202,7 @@ Average per person per day · {{ days }} day{{ "s" if days != 1 else "" }} · {{
 <div class="notice"><strong>Verdict withheld.</strong>
 {%- if (missing | length) > 0 %} {{ missing | length }} referenced recipe{{ "s" if (missing | length) != 1 else "" }} could not be found, so the figures undercount.
 {%- elif total == 0 %} No ingredients could be evaluated.
+{%- elif (no_servings | length) > 0 %} These recipes have no <code>servings:</code>, so each serving counts as the whole recipe and the figures are too high: {% for name in no_servings %}{{ name | escape }}{{ ", " if not loop.last else "" }}{% endfor %}. Add <code>servings:</code> to them.
 {%- elif ns.counted == 0 %} No check has a daily value in this standard.
 {%- else %} Only {{ matched }} of {{ total }} ingredients matched the nutrition database.{% endif %}
  The figures below are shown for reference.</div>
