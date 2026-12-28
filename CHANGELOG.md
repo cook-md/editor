@@ -13,6 +13,14 @@ Cook Editor is built on [Eclipse Theia](https://theia-ide.org/). For changes
 to the underlying Theia framework, see the
 [Theia changelog](https://github.com/eclipse-theia/theia/blob/master/CHANGELOG.md).
 
+## [0.1.0-alpha.67](https://github.com/cook-md/editor/compare/v0.1.0-alpha.66...v0.1.0-alpha.67) (2026-12-28)
+
+
+### Bug Fixes
+
+* **cooklang:** keep a pinned preview pinned when its file is clicked again ([#359](https://github.com/cook-md/editor/issues/359)) ([7f56205](https://github.com/cook-md/editor/commit/7f5620579c536f368119cec7c1e47a122b386bb3))
+* Sentry issues EDITOR-2H, -E, -2J, -1W, -2F ([#358](https://github.com/cook-md/editor/issues/358)) ([9324520](https://github.com/cook-md/editor/commit/93245204dfc629e11538e9f1f40d125a1f7c6e41))
+
 ## [0.1.0-alpha.66](https://github.com/cook-md/editor/compare/v0.1.0-alpha.65...v0.1.0-alpha.66) (2026-12-27)
 
 
