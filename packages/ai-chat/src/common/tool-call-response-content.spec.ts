@@ -30,6 +30,36 @@ describe('ToolCallChatResponseContentImpl', () => {
         consoleWarnStub.restore();
     });
 
+    describe('cancelConfirmation', () => {
+        /** Rejections nobody handled while `action` ran and settled. */
+        const unhandledDuring = async (action: () => void): Promise<unknown[]> => {
+            const listeners = process.listeners('unhandledRejection');
+            const unhandled: unknown[] = [];
+            process.removeAllListeners('unhandledRejection');
+            process.on('unhandledRejection', reason => unhandled.push(reason));
+            try {
+                action();
+                await new Promise(resolve => setTimeout(resolve, 10));
+            } finally {
+                process.removeAllListeners('unhandledRejection');
+                listeners.forEach(listener => process.on('unhandledRejection', listener));
+            }
+            return unhandled;
+        };
+
+        it('does not reject into the void when nobody waits for the confirmation', async () => {
+            const toolCall = new ToolCallChatResponseContentImpl('test-id', 'test-tool', '{}');
+            expect(await unhandledDuring(() => toolCall.cancelConfirmation(new Error('Chat request canceled')))).to.deep.equal([]);
+        });
+
+        it('still rejects for whoever waits for the confirmation', async () => {
+            const toolCall = new ToolCallChatResponseContentImpl('test-id', 'test-tool', '{}');
+            const outcome = toolCall.confirmed.then(() => 'confirmed', error => error.message);
+            toolCall.cancelConfirmation(new Error('Chat request canceled'));
+            expect(await outcome).to.equal('Chat request canceled');
+        });
+    });
+
     describe('toLanguageModelMessage', () => {
         it('should parse valid JSON arguments', () => {
             const toolCall = new ToolCallChatResponseContentImpl(

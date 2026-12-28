@@ -34,6 +34,7 @@ import { workspaceSchema, WorkspaceSchemaUpdater } from './workspace-schema-upda
 import { IJSONSchema } from '@theia/core/lib/common/json-schema';
 import { StopReason } from '@theia/core/lib/common/frontend-application-state';
 import { PreferenceSchemaService, PreferenceScope, PreferenceService } from '@theia/core/lib/common/preferences';
+import { escapeMarkdownSyntaxTokens } from '@theia/core/lib/common/markdown-rendering/markdown-string';
 
 export const WorkspaceOpenHandlerContribution = Symbol('WorkspaceOpenHandlerContribution');
 
@@ -447,7 +448,9 @@ export class WorkspaceService implements FrontendApplicationContribution, Worksp
             this.openWindow(stat, Object.assign(options ?? {}, { preserveWindow }));
             return;
         }
-        throw new Error('Invalid workspace root URI. Expected an existing directory or workspace file.');
+        // Typically a recent folder that was moved or deleted since. Notifications render markdown, so the path has to be kept literal.
+        const path = escapeMarkdownSyntaxTokens(this.labelProvider.getLongName(uri)).replace(/</g, '\\<');
+        this.messageService.error(nls.localize('theia/workspace/workspaceNotFound', 'Could not open {0}. It may have been moved or deleted.', path));
     }
 
     /**

@@ -25,6 +25,9 @@ try {
 import { expect } from 'chai';
 import { WidgetDescription } from '@theia/core/lib/browser/shell/shell-layout-restorer';
 import { CooklangShellLayoutRestorer } from './cooklang-shell-layout-restorer';
+import { IMAGE_VIEWER_WIDGET_ID } from './image-viewer-widget';
+import { MENU_PREVIEW_WIDGET_ID } from './menu-preview-widget';
+import { RECIPE_PREVIEW_WIDGET_ID } from './recipe-preview-widget';
 import { REPORT_WIDGET_ID } from './report-widget-types';
 
 describe('CooklangShellLayoutRestorer.sanitize', () => {
@@ -35,16 +38,25 @@ describe('CooklangShellLayoutRestorer.sanitize', () => {
         const input = descriptionOf(REPORT_WIDGET_ID, { uri: 'file:///a.cook', configJson: '{"nutritionToken":"secret"}' });
         const result = CooklangShellLayoutRestorer.sanitize(input);
         expect(result).to.not.equal(input);
-        expect(result.constructionOptions.options).to.deep.equal({ uri: 'file:///a.cook' });
+        expect(result.constructionOptions.options).to.deep.equal({ kind: 'navigatable', uri: 'file:///a.cook' });
         expect((input.constructionOptions.options as { configJson?: string }).configJson).to.equal('{"nutritionToken":"secret"}');
     });
 
-    it('returns the same object when a report description has no configJson', () => {
-        const input = descriptionOf(REPORT_WIDGET_ID, { uri: 'file:///a.cook' });
+    it('returns the same object when a report description is up to date', () => {
+        const input = descriptionOf(REPORT_WIDGET_ID, { kind: 'navigatable', uri: 'file:///a.cook' });
         expect(CooklangShellLayoutRestorer.sanitize(input)).to.equal(input);
     });
 
-    it('leaves non-report factories untouched', () => {
+    // Without the marker the restored tab would not follow a rename, and
+    // opening the same file again would create a second widget next to it.
+    for (const factoryId of [RECIPE_PREVIEW_WIDGET_ID, MENU_PREVIEW_WIDGET_ID, IMAGE_VIEWER_WIDGET_ID, REPORT_WIDGET_ID]) {
+        it(`marks a ${factoryId} from an older layout as navigatable`, () => {
+            const result = CooklangShellLayoutRestorer.sanitize(descriptionOf(factoryId, { uri: 'file:///a.cook' }));
+            expect(result.constructionOptions.options).to.deep.equal({ kind: 'navigatable', uri: 'file:///a.cook' });
+        });
+    }
+
+    it('leaves other factories untouched', () => {
         const input = descriptionOf('other-widget', { configJson: 'x' });
         expect(CooklangShellLayoutRestorer.sanitize(input)).to.equal(input);
     });

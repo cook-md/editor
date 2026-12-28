@@ -72,14 +72,49 @@ export interface ScrubbableEvent {
     extra?: Record<string, unknown>;
     contexts?: Record<string, unknown>;
     request?: unknown;
+    server_name?: string;
+}
+
+/** `text` as a regular expression source matching it raw or percent-encoded, character by character. */
+function encodedOrRaw(text: string): string {
+    return Array.from(text, character => {
+        const raw = character.replace(/[\\^$.*+?()[\]{}|\/-]/g, '\\$&');
+        const encoded = Array.from(new TextEncoder().encode(character), byte => `%${byte.toString(16).padStart(2, '0')}`).join('');
+        return `(?:${raw}|${encoded})`;
+    }).join('');
+}
+
+/**
+ * A pattern for the home directory in every spelling it turns up in: with
+ * either slash, with backslashes doubled by JSON, percent-encoded in a URL, and
+ * with a drive letter of either case. `undefined` when it names no directory
+ * below a root, as replacing a bare `/` would garble every path.
+ */
+function createHomePattern(homeDir: string): RegExp | undefined {
+    const segments = homeDir.split(/[\\/]+/).filter(segment => segment !== '');
+    const hasDrive = /^[a-z]:$/i.test(segments[0] ?? '');
+    if (segments.length < (hasDrive ? 2 : 1)) {
+        return undefined;
+    }
+    // One leading slash only, so that the `//` of a URL scheme stays: a URL has
+    // it in front of the drive letter, a native path does not.
+    const start = hasDrive ? '[\\\\/]?' : '[\\\\/]';
+    return new RegExp(start + segments.map(encodedOrRaw).join('(?:[\\\\/]|%5c|%2f)+'), 'gi');
+}
+
+const homePatterns = new Map<string, RegExp | undefined>();
+
+function getHomePattern(homeDir: string): RegExp | undefined {
+    if (!homePatterns.has(homeDir)) {
+        homePatterns.set(homeDir, createHomePattern(homeDir));
+    }
+    return homePatterns.get(homeDir);
 }
 
 /** Remove the home directory and any secret-shaped substring from a string. */
 export function scrubString(value: string, options: ScrubOptions): string {
-    let result = value;
-    if (options.homeDir) {
-        result = result.split(options.homeDir).join('~');
-    }
+    const homePattern = getHomePattern(options.homeDir);
+    let result = homePattern ? value.replace(homePattern, '~') : value;
     result = result.replace(SECRET_ASSIGNMENT, (_match, key, separator) => `${key}${separator}${REDACTED}`);
     result = result.replace(BEARER_TOKEN, `Bearer ${REDACTED}`);
     result = result.replace(JWT, REDACTED);
@@ -165,6 +200,9 @@ export function scrubEvent(event: ScrubbableEvent, options: ScrubOptions): Scrub
 
     // Request bodies can contain anything; never send them.
     result.request = undefined;
+
+    // The Node SDK fills in `os.hostname()`, which often names the computer's owner.
+    result.server_name = undefined;
 
     return result;
 }

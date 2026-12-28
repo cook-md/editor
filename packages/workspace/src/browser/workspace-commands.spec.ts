@@ -21,18 +21,20 @@ import { FrontendApplicationConfigProvider } from '@theia/core/lib/browser/front
 FrontendApplicationConfigProvider.set({});
 
 import { expect } from 'chai';
+import * as sinon from 'sinon';
 import URI from '@theia/core/lib/common/uri';
 import { Container } from '@theia/core/shared/inversify';
 import { FileDialogService } from '@theia/filesystem/lib/browser';
 import { FileService } from '@theia/filesystem/lib/browser/file-service';
 import { FileStat } from '@theia/filesystem/lib/common/files';
 import { LabelProvider, OpenerService, FrontendApplication } from '@theia/core/lib/browser';
-import { MessageService, OS } from '@theia/core/lib/common';
+import { Command, CommandHandler, CommandRegistry, Disposable, MessageService, OS } from '@theia/core/lib/common';
 import { SelectionService } from '@theia/core/lib/common/selection-service';
 import { WorkspaceCommandContribution } from './workspace-commands';
 import { WorkspaceCompareHandler } from './workspace-compare-handler';
 import { WorkspaceDeleteHandler } from './workspace-delete-handler';
 import { WorkspaceDuplicateHandler } from './workspace-duplicate-handler';
+import { WorkspaceInputDialog } from './workspace-input-dialog';
 import { WorkspacePreferences } from '../common/workspace-preferences';
 import { WorkspaceService } from './workspace-service';
 import { ApplicationServer } from '@theia/core/lib/common/application-protocol';
@@ -148,6 +150,62 @@ describe('workspace-commands', () => {
             expect(message).to.equal('');
         });
 
+    });
+
+    // Sentry EDITOR-2J: the folder was not writable and nothing told the user.
+    describe('creating in a folder that cannot be written to', () => {
+
+        const folder: FileStat = { ...parent, resource: new URI('file:///ws/Locked'), name: 'Locked', children: [] };
+        let errors: string[];
+        let created: string[];
+        let openDialog: sinon.SinonStub;
+
+        beforeEach(() => {
+            errors = [];
+            created = [];
+            const denied = async (): Promise<never> => { throw new Error('EACCES: permission denied'); };
+            Object.assign(commands, {
+                fileService: { resolve: async () => folder, create: denied, createFolder: denied },
+                labelProvider: { getLongName: () => 'Locked' },
+                messageService: { error: async (message: string) => { errors.push(message); } },
+                preferences: {},
+                workspaceService: { tryGetRoots: () => [folder], getWorkspaceRootUri: () => folder.resource }
+            });
+            commands.onDidCreateNewFile(event => created.push(event.uri.toString()));
+            openDialog = sinon.stub(WorkspaceInputDialog.prototype, 'open');
+        });
+
+        afterEach(() => openDialog.restore());
+
+        async function run(commandId: string): Promise<void> {
+            const handlers = new Map<string, CommandHandler>();
+            commands.registerCommands({
+                registerCommand: (command: Command, handler: CommandHandler) => { handlers.set(command.id, handler); return Disposable.NULL; }
+            } as unknown as CommandRegistry);
+            await handlers.get(commandId)!.execute(folder.resource);
+            await new Promise(resolve => setTimeout(resolve, 0));
+        }
+
+        for (const commandId of ['file.newFile', 'file.newFolder']) {
+            it(`${commandId} tells the user why`, async () => {
+                openDialog.resolves('Dinner');
+
+                await run(commandId);
+
+                expect(errors).to.have.length(1);
+                expect(errors[0]).to.contain('Dinner').and.to.contain('EACCES: permission denied');
+                expect(created).to.deep.equal([]);
+            });
+        }
+
+        // Notifications render markdown, and a `command:` link in one runs the command.
+        it('keeps markdown in the name literal', async () => {
+            openDialog.resolves('[a](command:b)<command:c>');
+
+            await run('file.newFile');
+
+            expect(errors[0]).to.contain('\\[a\\]\\(command:b\\)\\<command:c');
+        });
     });
 
 });
