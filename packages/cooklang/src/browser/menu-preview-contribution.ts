@@ -31,7 +31,6 @@ import { RecipeNavigator } from './recipe-navigator';
 import {
     MenuPreviewWidget,
     MENU_PREVIEW_WIDGET_ID,
-    createMenuPreviewWidgetId,
 } from './menu-preview-widget';
 
 // ---------------------------------------------------------------------------
@@ -97,7 +96,7 @@ export class MenuPreviewContribution implements CommandContribution, KeybindingC
     }
 
     async open(uri: URI, options?: OpenerOptions): Promise<MenuPreviewWidget> {
-        const created = this.widgetManager.tryGetWidget(createMenuPreviewWidgetId(uri)) === undefined;
+        const created = this.widgetManager.tryGetWidget(MENU_PREVIEW_WIDGET_ID, this.createWidgetOptions(uri)) === undefined;
         const preview = await this.getOrCreatePreview(uri);
         if (!preview.isAttached) {
             await this.shell.addWidget(preview, this.previewTabs.placement());
@@ -295,14 +294,16 @@ export class MenuPreviewContribution implements CommandContribution, KeybindingC
      * Returns an existing preview widget for `uri` if one is already open,
      * otherwise creates a new one via the widget factory.
      */
-    protected async getOrCreatePreview(uri: URI): Promise<MenuPreviewWidget> {
-        const widgetId = createMenuPreviewWidgetId(uri);
-        const existing = this.widgetManager.tryGetWidget<MenuPreviewWidget>(widgetId);
-        if (existing) {
-            return existing;
-        }
+    protected getOrCreatePreview(uri: URI): Promise<MenuPreviewWidget> {
+        return this.widgetManager.getOrCreateWidget<MenuPreviewWidget>(MENU_PREVIEW_WIDGET_ID, this.createWidgetOptions(uri));
+    }
+
+    /**
+     * The options that identify the preview for `uri`: the widget manager only
+     * finds an open preview by the options it was created with.
+     */
+    protected createWidgetOptions(uri: URI): NavigatableWidgetOptions {
         // Theia only moves a tab along with a renamed file if its options say `navigatable`.
-        const options: NavigatableWidgetOptions = { kind: 'navigatable', uri: uri.toString() };
-        return this.widgetManager.getOrCreateWidget<MenuPreviewWidget>(MENU_PREVIEW_WIDGET_ID, options);
+        return { kind: 'navigatable', uri: uri.toString() };
     }
 }
