@@ -94,6 +94,14 @@ describe('nutrition report template', () => {
         expect(NUTRITION_REPORT_BODY).to.contain('{% for name in unweighed %}');
     });
 
+    it('withholds the verdict of a plan whose recipes have no servings, in the page and in the digest', () => {
+        expect(NUTRITION_REPORT_BODY).to.contain('plan.recipes_without_servings is defined');
+        expect(NUTRITION_REPORT_BODY).to.contain('or (no_servings | length) > 0 or');
+        expect(NUTRITION_REPORT_BODY.split('{% elif (no_servings | length) > 0 %}').length).to.equal(2);
+        expect(NUTRITION_REPORT_BODY.split('{%- elif (no_servings | length) > 0 %}').length).to.equal(2);
+        expect(NUTRITION_REPORT_BODY).to.contain('{% for name in no_servings %}{{ name | escape }}');
+    });
+
     describe('parseNutritionReportArgs', () => {
 
         it('returns no arguments for an empty object', () => {
