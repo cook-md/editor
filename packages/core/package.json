@@ -18,7 +18,7 @@
     "@lumino/widgets": "2.9.0",
     "@parcel/watcher": "^2.6.0",
     "@theia/application-package": "1.70.0",
-    "@theia/request": "1.70.0",
+    "@theia/request": "1.73.0",
     "@types/body-parser": "^1.16.4",
     "@types/express": "^4.17.21",
     "@types/fs-extra": "^11.0.4",
