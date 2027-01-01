@@ -13,6 +13,13 @@ Cook Editor is built on [Eclipse Theia](https://theia-ide.org/). For changes
 to the underlying Theia framework, see the
 [Theia changelog](https://github.com/eclipse-theia/theia/blob/master/CHANGELOG.md).
 
+## [0.1.0-alpha.68](https://github.com/cook-md/editor/compare/v0.1.0-alpha.67...v0.1.0-alpha.68) (2027-01-01)
+
+
+### Bug Fixes
+
+* **reports:** withhold the nutrition verdict of a plan whose recipes have no servings ([#357](https://github.com/cook-md/editor/issues/357)) ([344bf86](https://github.com/cook-md/editor/commit/344bf864a675702d565f5a4c438cc339af09eac9))
+
 ## [0.1.0-alpha.67](https://github.com/cook-md/editor/compare/v0.1.0-alpha.66...v0.1.0-alpha.67) (2026-12-28)
 
 
